@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hướng dẫn · D2F-Sync</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="standalone-guide">
+<article class="guide">
+<header class="guide-intro">
+<h1 id="huong-dan-su-dung-d2f-sync-tren-docker">Hướng dẫn sử dụng D2F-Sync trên Docker</h1>
+<p><strong>Docker to Filen Sync - TDev Team</strong> · Tài liệu vận hành cho D2F-Sync, phiên bản ứng dụng tự báo <code>2-dev</code>. Các lệnh dưới đây chạy trên máy Ubuntu có Docker, từ thư mục chứa <strong>compose.yaml của V2</strong>, trừ khi ghi rõ vị trí khác. V2 mặc định dùng <strong>8788</strong>.</p>
+</header>
+<div class="guide-layout">
+<nav class="guide-toc" aria-labelledby="guide/contents">
+<h2 id="guide/contents" tabindex="-1">Mục lục</h2>
+<ol>
+<li><a href="#guide/cai-dat">Cài đặt, đăng nhập và đường dẫn máy chủ</a></li>
+<li><a href="#guide/thuc-hanh">Thực hành sao lưu và phục hồi lần đầu</a></li>
+<li><a href="#guide/ket-noi">Kết nối Filen, S3, WebDAV, SFTP, Local và Crypt</a></li>
+<li><a href="#guide/tac-vu">Tạo tác vụ, chọn nguồn, nơi lưu và lịch chạy</a></li>
+<li><a href="#guide/nhat-quan">Profile cơ sở dữ liệu và controller</a></li>
+<li><a href="#guide/lich-su">Theo dõi phiên chạy và đọc thư mục bản sao</a></li>
+<li><a href="#guide/khoi-phuc">Khôi phục tệp, database, volume và máy mới</a></li>
+<li><a href="#guide/khoa">Quản lý khóa và bộ khôi phục</a></li>
+<li><a href="#guide/giu-ban">Giữ bản, cách ly và bảo trì</a></li>
+<li><a href="#guide/quan-tri">Tài khoản, giám sát, thông báo và API</a></li>
+<li><a href="#guide/dien-tap">Diễn tập ứng dụng và chuyển dịch vụ thật</a></li>
+<li><a href="#guide/van-hanh">Chuyển từ V1, đóng gói, kiểm thử và xử lý sự cố</a></li>
+</ol>
+</nav>
+<div class="guide-content">
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/cai-dat">1. Cài đặt, đăng nhập và đường dẫn máy chủ</h2>
+<h3 id="chuan-bi-ubuntu">1.1 Chuẩn bị Ubuntu</h3>
+<p>Cần Docker Engine dùng Linux container, socket tại <code>/var/run/docker.sock</code>, Docker Compose v2 hỗ trợ <code>up --wait</code>, quyền sudo và đủ chỗ cho <strong>một bản đầy đủ</strong> mỗi lần chạy. Worker luôn ghi archive xuống máy chủ trước khi chuyển lên cloud. Khôi phục lại cần chỗ tải archive, giải nén và có thể cần thêm một bản để hoàn tác.</p>
+<pre><code class="language-bash">sudo docker info --format 'Kiến trúc {{.Architecture}} | Thư mục Docker {{.DockerRootDir}}'
+sudo docker compose version
+df -h
+</code></pre>
+<p>Từ <strong>mã nguồn</strong>, vào thư mục gốc của dự án, kiểm tra các thư mục bên dưới rồi chạy <code>sudo bash install.sh</code>. Trình cài build image nếu thư mục cài không có image đóng gói. Build cần mạng. Với <strong>bộ cài offline</strong>, chọn gói theo kiến trúc Docker Engine. Trình cài nhận <code>amd64/x86_64</code>, <code>arm64/aarch64</code>, <code>armv7/armv7l</code>. Khả năng nhận dạng của trình cài và việc có một gói đã thử trên phần cứng cụ thể là hai điều kiện riêng.</p>
+<p>Ví dụ cho ARM64, bắt đầu tại thư mục có gói phát hành và tệp checksum tương ứng.</p>
+<pre><code class="language-bash">sha256sum --ignore-missing -c SHA256SUMS
+mkdir -m 700 d2f-v2
+tar -xzf rclone-backup-v2-ubuntu-arm64.tar.gz -C d2f-v2
+cd d2f-v2
+sudo bash install.sh
+sudo docker compose ps
+curl -fsS http://127.0.0.1:8788/health/ready
+</code></pre>
+<p>Kiểm tra đúng dòng tên gói báo <code>OK</code> trước khi giải nén. Cài trên kiến trúc khác thì thay hậu tố tên gói. Chọn thư mục cài riêng ngoài cây dữ liệu nguồn và đích.</p>
+<h3 id="cau-hinh-may-chu-bang.env">1.2 Cấu hình máy chủ bằng .env</h3>
+<p>Trình cài tạo <code>.env</code> khi chưa có. Nếu nguồn không nằm trong <code>/srv</code>, hãy tạo hoặc sửa tệp bằng <code>sudoedit .env</code> trước khi cài. Ví dụ máy dùng DockerRootDir mặc định.</p>
+<pre><code class="language-ini">SOURCE_ROOT=/srv
+VOLUME_ROOT=/var/lib/docker/volumes
+BACKUP_ROOT=/var/backups/rclone-v2
+RESTORE_ROOT=/var/lib/rclone-restore-v2
+PORT=8788
+TZ=Asia/Ho_Chi_Minh
+WORKER_MEMORY=2g
+WORKER_TMP_SIZE=512m
+WORKER_CPUS=2
+</code></pre>
+<ul>
+<li><strong>SOURCE_ROOT</strong> là thư mục cha của dữ liệu bind, thư mục tự chọn và tệp Compose. Khi chọn <code>ke-toan/config</code> trên web, worker đọc <code>/srv/ke-toan/config</code> trong ví dụ này.</li>
+<li><strong>VOLUME_ROOT</strong> là thư mục Docker lưu named volume. Trình cài mặc định lấy <code>DockerRootDir/volumes</code>. Ví dụ volume <code>dbdata</code> được đọc tại <code>VOLUME_ROOT/dbdata/_data</code>. Driver khác bố cục này cần phương án sao lưu riêng.</li>
+<li><strong>BACKUP_ROOT</strong> chứa các bản được tạo trên máy chủ. Ô <strong>Thư mục lưu trên máy chủ</strong> chọn phần đường dẫn <em>bên dưới</em> gốc này. <strong>RESTORE_ROOT</strong> là vùng xuất dữ liệu phục hồi riêng.</li>
+<li><strong>PORT</strong> là cổng trên loopback của host. <strong>TZ</strong> là múi giờ mặc định của web. Mỗi tác vụ có múi giờ riêng. Giờ hiển thị trong lịch sử phụ thuộc trình duyệt.</li>
+<li><strong>WORKER_TMP_SIZE</strong> giới hạn tmpfs dùng cho dữ liệu tạm, bao gồm dump khi mã hóa và archive đã giải mã trước khi giải nén. <strong>WORKER_MEMORY</strong> cần đủ cho cả dữ liệu trong tmpfs lẫn tiến trình. <strong>WORKER_CPUS</strong> giới hạn CPU worker được dùng.</li>
+<li>Các gốc phải là đường dẫn tuyệt đối, khác <code>/</code>, chỉ chứa chữ ASCII, số, dấu chấm, gạch ngang, gạch dưới và dấu <code>/</code>. Bốn gốc và thư mục <code>runtime</code> phải tách nhau, không lồng nhau. Nguồn và gốc volume phải tồn tại. Trình cài đặt chủ sở hữu <strong>root:root</strong>, quyền <strong>0700</strong> cho hai thư mục đích, kể cả khi chúng đã có sẵn. Hãy dùng thư mục chuyên dụng.</li>
+</ul>
+<p>Sau khi đổi các gốc, chạy lại <code>sudo bash install.sh</code> trong thư mục cài. Đổi gốc chỉ thay nơi worker nhìn thấy. Các bản đã lưu ở ổ hoặc thư mục cũ vẫn cần đường dẫn tương ứng để quét lại.</p>
+<h3 id="mo-webui-va-tao-tai-khoan-au-tien">1.3 Mở WebUI và tạo tài khoản đầu tiên</h3>
+<ol>
+<li>Trên máy chủ, đọc mã một lần bằng <code>sudo cat runtime/web/setup-token</code>. Mở <code>http://127.0.0.1:8788</code>. Nếu ngồi ở máy khác, mở tunnel trên <strong>máy cá nhân</strong> bằng <code>ssh -N -L 8788:127.0.0.1:8788 user@may-ubuntu</code>, giữ cửa sổ SSH mở rồi truy cập địa chỉ trên. Đổi cổng chuyển tiếp nếu đã đổi <code>PORT</code>.</li>
+<li>Ở <strong>Tạo quản trị viên</strong>, điền tên tự chọn, mật khẩu <strong>12–256 ký tự</strong> và mã thiết lập. Tên tài khoản dài 1–80 ký tự ASCII, bắt đầu bằng chữ/số, phần sau có thể dùng thêm <code>-</code> hoặc <code>_</code>. Bản cài mới không cấp sẵn user/pass.</li>
+<li>Mã thiết lập dùng một lần, có hạn <strong>24 giờ</strong>. Nếu hết hạn khi hệ thống vẫn chưa có tài khoản, dừng dịch vụ web, chuyển riêng tệp token cũ, khởi động lại web rồi đọc token mới. Thao tác cấp token lần đầu không đặt lại mật khẩu của quản trị viên đã tồn tại.</li>
+<li>Lần sau chỉ cần tên và mật khẩu. Phiên có hạn <strong>8 giờ</strong>. Nút cạnh tên tài khoản dùng để đăng xuất. Mật khẩu này quản lý D2F-Sync. Thông tin đăng nhập Filen hoặc database được khai báo ở các biểu mẫu riêng.</li>
+</ol>
+<h3 id="nhung-dich-vu-nao-ang-chay">1.4 Những dịch vụ nào đang chạy?</h3>
+<p><strong>web</strong> phục vụ giao diện, xác thực, SQLite, lịch và hàng đợi. <strong>worker</strong> đọc nguồn và vault, đóng gói, truyền dữ liệu, xác minh và khôi phục. <strong>discovery</strong> đọc thông tin từ Docker socket qua tập thao tác giới hạn. <strong>catalog</strong> lấy danh sách đã lọc cho worker. Hai dịch vụ đọc danh mục chạy với mạng tắt. Web không cần gắn Docker socket. <strong>controller</strong> và <strong>filen-webdav</strong> chỉ chạy khi bật cấu hình tùy chọn tương ứng ở mục 5 và mục 3.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/thuc-hanh">2. Thực hành một vòng sao lưu và khôi phục</h2>
+<p>Ví dụ này dùng tệp mẫu, mặc định <code>SOURCE_ROOT=/srv</code>, không cần tài khoản cloud. Cách này kiểm tra được cả chiều ghi lẫn chiều đọc trước khi chọn dữ liệu ứng dụng.</p>
+<ol>
+<li>Trên host chạy <code>sudo mkdir -p /srv/d2f-demo</code>, sau đó <code>printf 'D2F-Sync demo\n' | sudo tee /srv/d2f-demo/kiem-tra.txt</code>. Chọn một thư mục mẫu mới để tránh ghi đè tệp có sẵn.</li>
+<li>Mở <strong>Tác vụ → Tạo tác vụ → Nguồn</strong>. Đặt tên <code>Thu sao luu</code>, nhập <code>d2f-demo</code> trong ô thư mục. Ở <strong>Nơi lưu</strong>, nhập <code>thu-nghiem</code> cho máy chủ, chọn <strong>Chỉ cục bộ</strong>, chọn <strong>Bản rõ</strong>. Để <strong>Bật lịch</strong> trống rồi <strong>Lưu tác vụ</strong>.</li>
+<li>Nhấn <strong>Chạy ngay</strong>. Ở <strong>Lịch sử</strong>, mở <strong>Chi tiết</strong> khi phiên báo <strong>Thành công</strong>. Dưới <strong>Bản sao tại từng đích</strong> phải có <code>local</code> và đường dẫn phiên.</li>
+<li>Mở <strong>Khôi phục</strong>, chọn <strong>Trên máy chủ</strong>, nhập <code>thu-nghiem</code> rồi <strong>Quét kho</strong>. Mở <strong>Xem trước</strong>, đặt tên đích mới <code>demo-phuc-hoi</code>, chọn <strong>Xuất sang nơi mới</strong> và <strong>Chỉ xuất tệp</strong>. Nhấn <strong>Xem trước</strong> trong hộp thoại, đọc kế hoạch rồi <strong>Áp dụng kế hoạch</strong>.</li>
+<li>Khi phiên khôi phục thành công, so sánh hai tệp trên host. Lệnh sau trả về mã 0 và không in khác biệt nếu nội dung giống nhau.</li>
+</ol>
+<pre><code class="language-bash">sudo cmp /srv/d2f-demo/kiem-tra.txt /var/lib/rclone-restore-v2/demo-phuc-hoi/data-1/kiem-tra.txt
+</code></pre>
+<p>Để thử cloud, tạo remote theo mục 3, sửa tác vụ và chạy lại. Lúc phục hồi, chọn <strong>chính remote đó</strong> và thư mục cloud đã khai báo. Lần khôi phục từ bản local chỉ ghi nhận bằng chứng phục hồi cho đích local.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/ket-noi">3. Kết nối lưu trữ</h2>
+<p>Mở <strong>Kết nối → Thêm kết nối</strong> bằng quyền admin. Đặt một tên như <code>filen-nha</code>, tối đa 80 ký tự, bắt đầu bằng chữ ASCII, các ký tự sau là chữ, số, <code>-</code> hoặc <code>_</code>. Tránh tên dành riêng <code>local</code>, <code>true</code>, <code>false</code>. V2 cung cấp <strong>sáu</strong> loại bên dưới. Tên và loại được cố định khi tạo. Khi <strong>Cập nhật</strong>, để trống trường đã cấu hình để giữ giá trị đang lưu. Web chỉ cho biết trường nào đã được cấu hình.</p>
+<h3 id="filen-truc-tiep">3.1 Filen trực tiếp</h3>
+<p>Chọn <strong>filen</strong>. Điền <code>email</code> của tài khoản Filen, <code>password</code> là mật khẩu Filen và <code>api_key</code> là khóa do Filen CLI xuất. Đăng nhập Filen CLI và chạy <code>export-api-key</code> để lấy khóa lần đầu. Sau khi đổi mật khẩu Filen, xuất lại API key rồi cập nhật <strong>cả hai</strong> trường. Web nhận giá trị gốc và xử lý định dạng Rclone khi lưu. <a href="https://rclone.org/filen/">Tài liệu backend Filen</a></p>
+<p>Ví dụ đặt tên kết nối <code>filen-nha</code>. Trong tác vụ chọn kết nối đó và nhập <code>ubuntu01/docker</code> vào <strong>Thư mục cloud</strong>. Worker tự nối cấu trúc kho và ID phiên phía sau. Giữ tên remote ở ô kết nối, không gõ <code>filen-nha:</code> vào ô thư mục.</p>
+<h3 id="s3-va-dich-vu-tuong-thich">3.2 S3 và dịch vụ tương thích</h3>
+<p>Chọn <strong>s3</strong>. <code>provider</code> là loại nhà cung cấp Rclone, chẳng hạn <code>AWS</code> hoặc <code>Other</code> cho dịch vụ tương thích. <code>region</code> là vùng của bucket. <code>endpoint</code> là URL API do nhà cung cấp cấp. <code>access_key_id</code> xác định khóa truy cập, <code>secret_access_key</code> là bí mật đi cùng. Nhập thư mục cloud dạng <code>ten-bucket/docker</code>. Khi dùng <strong>Kiểm tra kết nối</strong> ngay trong biểu mẫu, mã V2 yêu cầu endpoint và cặp khóa. Sau khi lưu có thể kiểm tra quyền trên đường dẫn bucket cụ thể, hữu ích khi tài khoản chỉ có quyền trong một bucket.</p>
+<h3 id="webdav-thong-thuong-va-gateway-filen">3.3 WebDAV thông thường và gateway Filen</h3>
+<p>Với <strong>webdav</strong>, <code>url</code> là URL gốc WebDAV (gồm cả tiền tố đường dẫn nếu máy chủ yêu cầu), <code>vendor</code> là loại máy chủ, ví dụ <code>other</code>, <code>user</code> và <code>pass</code> là thông tin đăng nhập WebDAV. Với máy chủ bên ngoài dùng URL HTTPS do quản trị viên dịch vụ cấp.</p>
+<p>Nếu dùng <strong>gateway Filen</strong> đi kèm cây mã nguồn, chạy từ thư mục gốc của dự án:</p>
+<pre><code class="language-bash">sudo docker compose --profile webdav up -d --build filen-webdav
+sudo docker compose --profile webdav ps filen-webdav
+</code></pre>
+<p>Trong biểu mẫu WebDAV, <strong>Điền gateway Filen cục bộ</strong> điền <code>url=http://filen-webdav:1900</code> và <code>vendor=other</code>. Đây là tên nội bộ mạng Compose. Gateway có hai cách xác thực.</p>
+<ul>
+<li><strong>Proxy</strong> khi không đặt <code>FILEN_EMAIL</code>. Điền <code>user</code> bằng email Filen, <code>pass</code> theo mẫu <code>password=&lt;mật-khẩu-Filen&gt;&amp;twoFactorAuthentication=&lt;mã-2FA&gt;</code>. Khi tài khoản không dùng mã, để phần giá trị 2FA trống. Mã TOTP hết hạn nên cách này khó dùng với lịch tự động.</li>
+<li><strong>Standalone</strong> dùng cho phiên chạy tự động. Trong <code>.env</code> đặt <code>FILEN_EMAIL</code>, <code>FILEN_PASSWORD</code>, <code>FILEN_2FA</code> nếu tài khoản yêu cầu, <code>WEBDAV_USER</code> và <code>WEBDAV_PASS</code> có giá trị riêng. Khởi tạo lại gateway bằng <code>sudo docker compose --profile webdav up -d --force-recreate filen-webdav</code>. Gateway đăng nhập Filen khi khởi động. Điền <strong>tài khoản WebDAV</strong> đã đặt vào remote trên web. Khi gateway phải đăng nhập lại, cung cấp mã 2FA còn hiệu lực. Bảo vệ <code>.env</code> vì nó chứa bí mật. <code>WEBDAV_MEMORY</code> và <code>WEBDAV_CPUS</code> giới hạn tài nguyên gateway, mặc định <code>1g</code> và <code>1</code>.</li>
+</ul>
+<h3 id="sftp">3.4 SFTP</h3>
+<p>Chọn <strong>sftp</strong>. <code>host</code> là máy chủ SSH mà worker truy cập được, <code>port</code> là cổng SSH (thường 22), <code>user</code> là tài khoản từ xa và <code>pass</code> là mật khẩu. Dùng thư mục bên trong vùng tài khoản được phép ghi. Bản này đặt <code>shell_type=none</code> và tắt dò công cụ hash qua shell. WebUI cung cấp các trường vừa nêu, chưa có ô nạp khóa SSH riêng.</p>
+<h3 id="local">3.5 Local</h3>
+<p>Chọn <strong>local</strong>, đặt một tên như <code>kho-thu</code>, không cần thông tin đăng nhập. Remote này ánh xạ vào <code>BACKUP_ROOT/.remote-test/kho-thu</code>. Khi tác vụ dùng remote local, worker tạo bản cục bộ bình thường rồi chạy quy trình truyền và xác minh với đích mô phỏng. Cả hai bản có thể cùng một ổ vật lý. Chọn <strong>Chỉ cục bộ</strong> trong tác vụ nếu chỉ cần một bản trên máy.</p>
+<h3 id="crypt">3.6 Crypt</h3>
+<p>Tạo và thử remote cơ sở trước. Tạo remote <strong>crypt</strong> thứ hai. <code>remote</code> có dạng <code>filen-nha:kho-ma-hoa</code>. Remote cơ sở phải tồn tại và thuộc loại khác Crypt. <code>password</code> là mật khẩu mã hóa, <code>password2</code> là mật khẩu phụ dùng làm salt tùy chọn. Giữ cả hai giá trị đã sử dụng để đọc lại kho.</p>
+<p><code>filename_encryption</code> quyết định cách lưu tên tệp. <code>standard</code> mã hóa tên, <code>obfuscate</code> làm khó đọc tên, <code>off</code> giữ tên dễ nhận biết và dùng hậu tố. <code>directory_name_encryption</code> nhận <code>true</code> hoặc <code>false</code>, quyết định mã hóa tên thư mục khi chế độ tên tệp hỗ trợ. Dùng <strong>tên remote Crypt</strong> để chọn đích tác vụ lẫn khi quét phục hồi. Mã hóa bản cục bộ được chọn riêng tại <strong>Nơi lưu</strong>. <a href="https://rclone.org/crypt/">Tài liệu Rclone Crypt</a></p>
+<h3 id="phan-biet-hai-nut-kiem-tra">3.7 Phân biệt hai nút kiểm tra</h3>
+<p><strong>Kiểm tra kết nối</strong> trong hộp tạo/sửa đọc thử danh sách gốc với các giá trị vừa nhập. Nó không điền ngược bí mật đã lưu vào biểu mẫu và không hỗ trợ thử nhanh kiểu Local/Crypt. Khi chỉnh sửa mà muốn dùng bí mật cũ, lưu trước rồi dùng <strong>Kiểm tra quyền</strong>.</p>
+<p><strong>Kiểm tra quyền</strong> trên dòng remote dùng cấu hình đã lưu. Điền thư mục thử. Mặc định chỉ liệt kê thư mục. Chọn <strong>Thử ghi và đọc lại tệp mẫu</strong> để ghi 64 byte ngẫu nhiên vào tệp tên riêng và so sánh khi đọc về. Chọn thêm <strong>Xóa đúng tệp thử sau khi đọc</strong> để thử quyền xóa. Chỉ chọn xóa sẽ không tạo tệp để xóa. Đọc từng kết quả <code>list/write/read/delete</code>. Nếu còn <code>test_file</code>, đó là đường dẫn mẫu còn lại. Để xác minh toàn bộ quy trình, chạy một tác vụ mẫu và khôi phục từ remote như mục 2.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/tac-vu">4. Tác vụ sao lưu</h2>
+<h3 id="man-hinh-tac-vu">4.1 Màn hình Tác vụ</h3>
+<p>Ba ô tổng hợp hiển thị số tác vụ được phép xem, số đã bật lịch và số phiên sao lưu thành công trong bảy ngày. Biểu đồ dùng múi giờ trình duyệt. <strong>Phiên gần đây</strong> mở chi tiết ba lần chạy gần nhất. Trong <strong>Danh sách tác vụ</strong>, tìm theo tên hoặc lọc <strong>Tự động/Thủ công</strong>. <strong>Chạy ngay</strong> đưa việc vào hàng đợi dù lịch đang tắt. Admin mở menu dấu ba chấm để <strong>Sửa</strong> hoặc <strong>Bảo trì kho</strong>. Trong biểu mẫu sửa, <strong>Xóa tác vụ</strong> bỏ cấu hình và lịch, các thư mục bản sao vẫn ở kho.</p>
+<h3 id="the-nguon">4.2 Thẻ Nguồn</h3>
+<p><strong>Tên tác vụ</strong> dài 1–80 ký tự. Đặt tên theo ứng dụng và mục đích, ví dụ <code>ke-toan-dump-dem</code>. Một tác vụ cần 1–64 mục nguồn trước khi mở rộng các mount.</p>
+<ul>
+<li><strong>Thư mục trong SOURCE_ROOT</strong> nhận mỗi dòng một đường dẫn tương đối. Dấu <code>.</code> chọn toàn bộ gốc. Ví dụ nhập hai dòng <code>app/config</code> và <code>app/uploads</code>. <strong>Duyệt nguồn</strong> cho phép đánh dấu nhiều mục, <strong>Mở</strong> đi sâu hơn, <strong>Lên</strong> quay lại. Bấm <strong>OK (thêm mục đã tick)</strong> để đưa lựa chọn vào biểu mẫu. Với nguồn, <strong>Chọn thư mục này</strong> đánh dấu thư mục hiện tại rồi cần bấm <strong>OK</strong>. Danh sách local ẩn thư mục bắt đầu bằng dấu chấm.</li>
+<li><strong>Tệp Compose trong SOURCE_ROOT</strong> nhận một tệp như <code>stacks/erp/compose.yaml</code>, tối đa 512 KiB. Worker đọc danh sách service, image, phụ thuộc, tên biến môi trường, tham chiếu secret và đích mount. Chọn thêm container tương ứng để có ánh xạ mount → dữ liệu. Chức năng này tạo bản mô tả triển khai đã lọc. Nếu cần nguyên văn YAML hoặc các tệp đi kèm, chọn riêng thư mục chứa chúng và cân nhắc mã hóa vì có thể chứa bí mật.</li>
+<li><strong>Tên Docker volume độc lập</strong> nhận tên volume thật, cách nhau bằng dấu phẩy. Ví dụ <code>erp_uploads,erp_config</code>. Kiểm tra tên bằng <code>sudo docker volume ls</code>. Với Compose, tên thực thường có tiền tố project. Chọn volume độc lập chỉ thu dữ liệu tại <code>_data</code>, thiếu ánh xạ service mà lựa chọn container cung cấp.</li>
+<li><strong>Chọn container</strong> khai triển danh sách và đánh dấu một hoặc nhiều container. Worker tra danh mục, duyệt tất cả mount, ghi tên container, service, image và vị trí mount. Bind phải nằm trong <code>SOURCE_ROOT</code>, volume cần có dữ liệu đọc được trong <code>VOLUME_ROOT</code>. Container không có mount, mount ngoài gốc hoặc loại mount chưa hỗ trợ sẽ làm phiên lỗi. Nếu chỉ cần một tập con, chọn thư mục hay volume tương ứng. Tạo lại container có thể đổi ID, khi đó mở tác vụ và chọn lại.</li>
+<li><strong>Dừng container đã chọn khi đóng gói</strong> áp dụng cho nhóm container được đánh dấu, cần controller và nhãn chấp thuận. Có gián đoạn trong thời gian thu dữ liệu. Bỏ chọn để đọc trực tiếp khi ứng dụng đang chạy. Tệp có thay đổi trong lúc đọc có thể làm bản sao thất bại. Đọc thành công từng tệp cũng chưa xác nhận tính nhất quán giao dịch giữa nhiều tệp.</li>
+<li><strong>Dump postgres/mariadb/redis</strong> chỉ xuất hiện khi có profile nguồn tương ứng. Chọn profile để gọi công cụ xuất của database. Tách tác vụ dump khỏi tác vụ có chế độ dừng container. Nếu cần cả DB lẫn tệp tải lên cùng một thời điểm nghiệp vụ, chủ ứng dụng cần phối hợp thời điểm ngừng ghi.</li>
+</ul>
+<p>Nguồn chung có cùng đường dẫn được đóng gói một lần trong một phiên và được tham chiếu từ nhiều mục manifest. Phạm vi là tệp thường và thư mục. Liên kết tượng trưng, socket, tệp thiết bị và các mục đặc biệt có thể làm phiên bị từ chối. Image Docker, RAM, lớp ghi riêng của container và toàn bộ cấu hình host nằm ngoài dữ liệu mount được chọn.</p>
+<h3 id="the-noi-luu">4.3 Thẻ Nơi lưu</h3>
+<ul>
+<li><strong>Thư mục lưu trên máy chủ</strong> nhận đường dẫn tương đối dưới <code>BACKUP_ROOT</code>; <strong>Duyệt nơi lưu</strong> chọn thư mục có sẵn. Có thể gõ một thư mục mới như <code>ke-toan/hang-ngay</code>. Để trống dùng ngay gốc. Các ô đường dẫn dùng dấu <code>/</code> giữa các thành phần, tránh dấu <code>/</code> ở đầu/cuối, <code>..</code>, dấu hai chấm và đường dẫn Windows.</li>
+<li><strong>Kết nối cloud</strong> chọn <strong>Chỉ cục bộ</strong> hoặc remote đã lưu. <strong>Thư mục cloud</strong> là tiền tố tương đối trong remote đó. <strong>Duyệt cloud</strong> chỉ khả dụng khi đã chọn remote và tài khoản liệt kê được thư mục. Đích chỉ nhận một đường dẫn. Với S3 thường cần cả tên bucket. Đổi thư mục tác vụ không di chuyển các bản trước.</li>
+<li><strong>Mã hóa archive và manifest cục bộ</strong> chọn <strong>Bản rõ</strong> hoặc ID khóa archive. <strong>Hoặc mã hóa bằng khóa công khai (X25519)</strong> chọn <strong>Không dùng</strong> hoặc tên danh tính đã tạo. Chỉ chọn một trong hai loại khóa. Bản đã mã hóa ở local tiếp tục mang lớp mã hóa đó khi tải lên remote. Xem mục 8 để chuẩn bị khóa giải mã.</li>
+<li><strong>Số tệp truyền song song</strong> nhận 1–32, mặc định biểu mẫu là 2. Giá trị được truyền cho Rclone qua <code>--transfers</code>. Worker hiện gọi <code>copyto</code> lần lượt cho từng archive nên tăng số này không làm nhiều archive hoặc nhiều tác vụ đồng thời.</li>
+<li><strong>MiB/s</strong> đặt giới hạn truyền cho lệnh tải lên, từ 0 đến 1.000.000. Ví dụ <code>5</code> tương ứng khoảng 5 MiB/s, <code>0</code> là bỏ giới hạn. Bước đọc lại dữ liệu để xác minh dùng lệnh riêng, không áp cùng tham số giới hạn này.</li>
+</ul>
+<h3 id="the-lich-chay">4.4 Thẻ Lịch chạy</h3>
+<ul>
+<li><strong>Hằng ngày</strong> dùng <strong>Giờ chạy</strong> dạng 24 giờ, ví dụ <code>02:30</code>. <strong>Hằng tuần</strong> dùng cả giờ và danh sách thứ phân cách bằng dấu phẩy. Trong ô <strong>Thứ trong tuần</strong>, <strong>0 = thứ Hai</strong>, 1 = thứ Ba, …, <strong>6 = Chủ nhật</strong>. Ví dụ <code>0,2,4</code> cho thứ Hai, Tư, Sáu.</li>
+<li><strong>Cron</strong> dùng năm trường theo thứ tự phút, giờ, ngày trong tháng, tháng, thứ trong tuần. Trong <strong>cron</strong>, <strong>0 = Chủ nhật</strong>, <strong>1 = thứ Hai</strong>. Ví dụ <code>30 2 * * 1-5</code> chạy lúc 02:30 các ngày làm việc. Hỗ trợ số, danh sách ngăn bằng dấu phẩy, khoảng, dấu <code>*</code> và bước như <code>*/15</code>. Nếu cả ngày trong tháng và thứ đều bị giới hạn, khớp một trong hai là đủ. Dùng số cho tháng và thứ.</li>
+<li><strong>Múi giờ IANA</strong> dùng tên như <code>Asia/Ho_Chi_Minh</code> hoặc <code>UTC</code>. <strong>Xem ba lần chạy tiếp</strong> tính trước bằng dữ liệu đang nhập. Kiểm tra ngày, giờ và độ lệch múi giờ trước khi <strong>Bật lịch</strong> rồi <strong>Lưu tác vụ</strong>. Hằng ngày/hằng tuần cần có giờ để lịch hoạt động. Bỏ chọn <strong>Bật lịch</strong> để chỉ chạy thủ công.</li>
+<li>Khi hệ thống hoạt động lại, bộ lập lịch tìm mốc phù hợp <strong>gần nhất</strong> còn thiếu trong tối đa 24 giờ, đưa một phiên tương ứng vào hàng đợi. Việc lưu lại tác vụ đặt lại mốc xét lịch tại thời điểm lưu. Mỗi worker xử lý một phiên tại một thời điểm.</li>
+<li>Phần mở rộng <strong>Tự động giữ bản sau lần sao lưu thành công</strong> chọn riêng local/cloud và số bản gần nhất. Khi bật, điền mật khẩu admin. Để chạy thử ban đầu, bỏ chọn cả hai. Xem đầy đủ tác động tới dữ liệu ở mục 9.</li>
+</ul>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/nhat-quan">5. Nguồn cần tính nhất quán</h2>
+<h3 id="khai-bao-profile-database">5.1 Khai báo profile database</h3>
+<p>Mở <strong>Quản trị → Vận hành → Profile database</strong>. Điền <strong>Tên profile</strong> để tham chiếu trong tác vụ, <strong>Loại</strong> để chọn công cụ, <strong>Vai trò</strong> để quyết định profile xuất hiện lúc sao lưu hay lúc phục hồi. Tên dùng quy tắc ID như tên tài khoản. Lưu lại cùng tên cập nhật profile và giữ mật khẩu DB hiện tại nếu để trống.</p>
+<ul>
+<li><strong>Nguồn</strong> dùng host/IP mà worker kết nối được, port (có thể bỏ trống dùng mặc định), tên database và user/mật khẩu DB có quyền đọc/xuất. <code>localhost</code> bên trong worker là chính container worker. Dùng địa chỉ định tuyến được hoặc tên dịch vụ trên mạng Docker dùng chung.</li>
+<li><strong>Đích phục hồi cô lập</strong> dùng một profile tên riêng, cùng engine với nguồn. Đánh dấu <strong>Đích này dành riêng cho phục hồi</strong>. Với SQL, user đích cần quyền tạo database mới và nạp dump. <strong>Mật khẩu quản trị V2</strong> xác nhận việc thay đổi cấu hình, khác với <strong>Mật khẩu DB</strong>.</li>
+<li><strong>postgres</strong>, mặc định 5432. Worker tạo <code>database.dump</code> định dạng custom bằng <code>pg_dump</code> và kiểm tra danh mục bằng <code>pg_restore --list</code>. Major PostgreSQL nguồn phải khớp công cụ trong image. Khi nạp tự động, major đích cũng phải phù hợp. Đây là bản của database đã chọn. Vai trò cấp cụm, quyền chủ sở hữu và ACL cần chuẩn bị khi dựng lại dịch vụ.</li>
+<li><strong>mariadb</strong>, mặc định 3306. Worker tạo <code>database.sql</code> bằng <code>mariadb-dump</code> với giao dịch, đọc tuần tự, kèm routine, trigger, event. Dùng bảng hỗ trợ giao dịch nếu cần ảnh nhất quán khi ứng dụng còn ghi. Đích nạp tự động phải là MariaDB và dump phải dành cho một database.</li>
+<li><strong>redis</strong>, mặc định 6379. Worker yêu cầu RDB bằng <code>redis-cli --rdb</code>, có thể dùng ACL user và mật khẩu. Bản RDB lưu thành <code>database.rdb</code>. Khi phục hồi, worker mở RDB bằng Redis cục bộ cô lập với Unix socket, kiểm tra dữ liệu rồi dừng. Hệ thống không đẩy RDB vào Redis sản xuất.</li>
+</ul>
+<p>Ngoài WebUI, quản trị host có thể khai báo profile nguồn trong <code>runtime/profiles/databases.json</code>, profile đích trong <code>runtime/profiles/restore-databases.json</code>. Hai tệp là đối tượng JSON ánh xạ tên profile sang cấu hình. Đích cần <code>&quot;isolated&quot;: true</code>. Các tùy chọn chuyên sâu gồm <code>sslmode</code> cho PostgreSQL, <code>tls</code> cho client được hỗ trợ, <code>probe_table</code> và <code>min_rows</code> để kiểm tra bảng SQL, <code>probe_key</code> để xác minh khóa Redis. Profile tạo qua web lưu trong vault mã hóa. Giữ bí mật và bản sao riêng của cấu hình host.</p>
+<h3 id="bat-controller-e-dung-ung-container-hoac-cap-volume">5.2 Bật controller để dừng đúng container hoặc cấp volume</h3>
+<pre><code class="language-bash">sudo docker compose -f compose.yaml -f compose.controller.yaml up -d --pull never
+</code></pre>
+<p>Để cho phép dừng workload, gắn nhãn <code>backup.v2.allow-stop=true</code> vào <strong>container ứng dụng</strong> qua cấu hình Compose của ứng dụng. Nếu dùng <code>runtime/control/approved.json</code>, tệp chứa mảng các ID container đầy đủ. Khi tệp tồn tại, container cần cả nhãn hợp lệ và ID nằm trong danh sách. Sau khi thay container, cập nhật danh sách ID nếu cần.</p>
+<p>Worker kiểm tra chỗ trống và yêu cầu controller giữ nhóm trước khi đóng gói. Controller kiểm tra container đang chạy có dùng chung vùng ghi mà chưa nằm trong nhóm, ghi trạng thái ban đầu, dừng các container cần dừng và khởi động lại những container vốn đang chạy sau khi thu dữ liệu. Có cơ chế gia hạn và theo dõi thời hạn giữ. Sau sự cố hãy kiểm tra tình trạng workload trong Docker. Khi chỉ đọc được thư mục dữ liệu, WebUI không thể tự bật chế độ điều khiển Docker.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/lich-su">6. Lịch sử, xác minh và cấu trúc trên đĩa</h2>
+<h3 id="oc-lich-su">6.1 Đọc Lịch sử</h3>
+<p>Vào <strong>Lịch sử</strong>, chọn trạng thái hoặc <strong>Làm mới</strong>. Danh sách lấy tối đa 150 phiên gần nhất trước khi lọc theo quyền. Trang tự cập nhật khoảng 3,5 giây khi đang hiển thị, không mở hộp thoại và không tương tác với một số điều khiển. Đóng tab trình duyệt không hủy việc đang chạy.</p>
+<ul>
+<li><strong>Đang chờ</strong> là đã nhận yêu cầu. <strong>Đang chạy</strong> là worker đang thực hiện. <strong>Đang hủy</strong> là đã ghi nhận yêu cầu hủy, đang chờ worker xử lý.</li>
+<li><strong>Thành công</strong> là phiên hoàn tất các bước đã chọn. <strong>Một phần</strong> thường là đã có bản local nhưng một bước sau đó gặp lỗi. Mở <strong>Chi tiết</strong> để tìm đường dẫn local và đọc thông báo trước khi thử lại.</li>
+<li><strong>Thất bại</strong> là quy trình không hoàn tất. <strong>Gián đoạn</strong> là mất liên tục khi thực thi. <strong>Cần đối soát</strong> dùng khi chưa xác định an toàn trạng thái tài nguyên sau sự cố. <strong>Đã hủy</strong> là phiên bị hủy. <strong>Phiên V1</strong> đánh dấu lịch sử đã nhập từ bản cũ.</li>
+<li><strong>Chi tiết</strong> cho biết loại việc, thời điểm, trạng thái, thông báo và bản sao tại từng đích đã ghi nhận. Mở <strong>Thông tin kỹ thuật và sự kiện</strong> để thấy giai đoạn dump, đóng gói, tải, đọc lại, khôi phục hay bảo trì và kết quả từng đích. Để xác định từng container/mount nằm trong archive nào, tra <code>sources</code> và <code>artifacts</code> của manifest, hoặc <code>restored-manifest.json</code> sau phục hồi.</li>
+<li><strong>Yêu cầu hủy</strong> áp dụng cho phiên đang chờ/chạy. Việc đang chờ có thể bị hủy ngay. <strong>Thử lại</strong> dùng cho phiên sao lưu một phần, thất bại, gián đoạn hoặc đã hủy. Nó tạo lượt xử lý mới với cấu hình của phiên cũ. Nếu đã có bản local, worker có thể dùng lại đúng bản này để hoàn thành cloud. Muốn chụp dữ liệu hiện tại hoặc dùng cấu hình vừa sửa, chọn <strong>Chạy ngay</strong> từ tác vụ.</li>
+</ul>
+<h3 id="mot-phien-co-nhung-tep-gi">6.2 Một phiên có những tệp gì?</h3>
+<pre><code class="language-text">&lt;thư mục local hoặc cloud&gt;/rclone-backup/v2/&lt;host-id&gt;/jobs/&lt;job-id&gt;/
+  latest.json
+  runs/&lt;run-id&gt;/
+    data-1.tar.gz       (hoặc data-1.tar.gz.enc)
+    manifest.json
+    manifest.sha256
+    COMPLETE
+</code></pre>
+<p>Mỗi lần chụp mới tạo một bản đầy đủ. Tên các thư mục ID xác định host, tác vụ và phiên. <code>data-N</code> chứa nội dung một nguồn duy nhất sau khi gộp đường dẫn trùng. Manifest liên kết tên tác vụ, thời điểm, thư mục đích, container/service, image, mount, profile DB, kích thước và SHA-256 với từng artifact. Manifest đã mã hóa cần khóa mới đọc được nội dung. <code>latest.json</code> là chỉ dẫn tìm phiên mới, chứa tên tác vụ và thư mục ở dạng đọc được, kể cả khi chọn mã hóa archive.</p>
+<p>Worker ghi vùng tạm, tính hash và chữ ký Ed25519, rồi công bố thư mục local. Với cloud, worker tải archive lên, dùng Rclone đọc lại nội dung, so sánh metadata, sau cùng ghi và đọc lại <strong>COMPLETE</strong>. Một thư mục có archive nhưng thiếu dấu hoàn tất chưa đủ điều kiện xác nhận bản V2. Việc xác minh byte chứng minh tính toàn vẹn của gói. Khả năng dùng lại ứng dụng cần được kiểm tra bằng một lần phục hồi.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/khoi-phuc">7. Khôi phục từ máy chủ, cloud hoặc trên host mới</h2>
+<h3 id="quet-kho-va-xem-truoc">7.1 Quét kho và xem trước</h3>
+<ol>
+<li>Vào <strong>Khôi phục</strong>, chọn <strong>Trên máy chủ</strong> hoặc đúng remote đã dùng lúc sao lưu. Điền <strong>Thư mục bắt đầu quét</strong>, chẳng hạn <code>ke-toan/hang-ngay</code>, rồi <strong>Quét kho</strong>. Để trống để dò từ gốc. Quét đọc đệ quy các <code>manifest.json</code>, bỏ qua thư mục ẩn. Mỗi lượt tối đa 1.000 phiên, nên thu hẹp theo tác vụ nếu kho lớn. Khả năng tìm bản dựa vào nội dung kho nên vẫn dùng được khi mất lịch sử SQLite.</li>
+<li>Kết quả cho biết đường dẫn, định dạng V1/V2 và số archive. <strong>Phiên thiếu hoặc không hợp lệ</strong> có thể do thiếu khóa giải mã, metadata sai hoặc thiếu COMPLETE. Chỉ những dòng hợp lệ mới có nút <strong>Xem trước</strong>. Thư mục dở chưa từng ghi manifest có thể hoàn toàn không xuất hiện trong kết quả.</li>
+<li>Trong hộp thoại, <strong>Thư mục trong RESTORE_ROOT</strong> là <em>một tên</em> như <code>erp-kiem-tra-01</code>, không phải đường dẫn tuyệt đối hay nhiều cấp. Dùng chữ/số ASCII, gạch ngang hoặc gạch dưới, bắt đầu bằng chữ/số, tối đa 80 ký tự. Chọn chế độ, rồi <strong>Xem trước</strong> để lập kế hoạch.</li>
+<li>Đọc <strong>Chữ ký</strong>, số archive, tổng số byte archive và đích. Mở <strong>Danh sách archive và thông tin xác minh</strong> để xem SHA-256, tên profile DB nguồn, mã artifact và mẫu mục tệp. Manifest V2 có thể chỉ lưu mẫu 75 mục đầu mỗi archive. Danh sách xung đột hiển thị cũng theo mẫu. Mã artifact lấy từ <code>files[].artifact</code>, chẳng hạn <code>data-1</code>.</li>
+<li>Nhấn <strong>Áp dụng kế hoạch</strong>. Kế hoạch gắn với tài khoản đang đăng nhập, có hạn <strong>10 phút</strong>, ràng buộc với hash manifest và trạng thái đích. Hết hạn hoặc đích thay đổi thì xem trước lại. Theo dõi <strong>Lịch sử → Chi tiết</strong>. Worker kiểm tra kích thước, SHA-256, giải mã nếu cần, giải nén vào vùng tạm rồi công bố kết quả.</li>
+</ol>
+<h3 id="y-nghia-ba-che-o">7.2 Ý nghĩa ba chế độ</h3>
+<ul>
+<li><strong>Xuất sang nơi mới</strong> cần tên thư mục chưa tồn tại, kể cả một thư mục rỗng đã tạo trước cũng không đạt điều kiện. Đây là lựa chọn để kiểm thử hoặc lấy lại một tệp. V2 giải nén các archive thành <code>data-1/</code>, <code>data-2/</code>… và ghi <code>restored-manifest.json</code>. Để lấy một tệp, xuất cả bản vào nơi mới, mở đúng <code>data-N</code> rồi sao chép tệp cần dùng.</li>
+<li><strong>Gộp vào bản xuất V2, giữ tệp cũ</strong> cần một thư mục đã do V2 phục hồi. Nếu hai bên cùng đường dẫn tệp, <strong>nội dung đang có ở thư mục đích được giữ</strong>. Các tệp chỉ có trong bản sao được thêm vào. Xung đột tệp/thư mục làm thao tác thất bại. Cần thêm dung lượng để chuẩn bị và giữ bản trước đó.</li>
+<li><strong>Thay bản xuất V2, giữ thư mục hoàn tác</strong> dựng lại nội dung từ bản sao rồi đổi chỗ nguyên tử với thư mục xuất đang có. Hai chế độ cập nhật cần xác nhận mật khẩu admin và hệ tệp hỗ trợ đổi chỗ thư mục. Đường dẫn cũ được giữ dưới tên <code>.rollback-…</code> cạnh đích, tên trả trong chi tiết phiên. Phạm vi cập nhật là bản xuất do V2 quản lý trong <code>RESTORE_ROOT</code>.</li>
+</ul>
+<p>V2 kiểm tra đường dẫn, từ chối liên kết, tệp đặc biệt và đường dẫn lồng quá sâu. Ngưỡng giải nén mặc định là 200.000 mục được đếm và 100 GiB dữ liệu. Worker đọc biến <code>RESTORE_MAX_FILES</code> và <code>RESTORE_MAX_BYTES</code> từ môi trường tiến trình. Khi cần chỉnh các biến này, phải truyền vào <strong>environment của worker</strong> trong Compose. Mặc định áp quyền rwx thông thường, thời gian và thuộc tính <code>user.*</code> được hỗ trợ. Việc khôi phục UID/GID và ACL POSIX cần lần lượt <code>RESTORE_OWNERS=true</code>, <code>RESTORE_ACL=true</code>, quyền Linux và hệ tệp tương ứng. Kiểm tra quyền bằng tài khoản của workload trước khi dùng dữ liệu.</p>
+<h3 id="nap-database-hoac-tao-docker-volume">7.3 Nạp database hoặc tạo Docker volume</h3>
+<ul>
+<li><strong>Database đích → Chỉ xuất tệp</strong> giữ dump trong thư mục xuất để quản trị viên sử dụng. Muốn nạp tự động, chọn profile đích cô lập cùng engine và nhập <strong>Tên profile database nguồn</strong> đúng với bản sao. Có thể xem danh sách <code>database_sources</code> bằng cách xem trước ở chế độ chỉ xuất tệp trước. Cần <strong>Xuất sang nơi mới</strong>, chữ ký nguồn tin cậy và mật khẩu admin. Khi chọn DB, worker chỉ giải nén artifact của profile nguồn được chọn.</li>
+<li>Với PostgreSQL/MariaDB, kết quả là database mới tên <code>rbv2_&lt;id-phiên-khôi-phục&gt;</code>. Đọc kết quả kiểm tra bảng trong chi tiết phiên và tệp <code>database-recovery.json</code>. PostgreSQL phục hồi với tùy chọn bỏ owner, ACL và tablespace. Với Redis, xem trạng thái đã nạp RDB và số khóa ở DB 0. Chạy thêm một truy vấn nghiệp vụ trên môi trường diễn tập để xác nhận dữ liệu cần thiết còn dùng được.</li>
+<li><strong>ID artifact cần sao chép sang Docker volume mới</strong> nhận ID như <code>data-1</code>, lấy từ bản xem trước. Cần controller, chữ ký tin cậy, chế độ nơi mới và để DB ở <strong>Chỉ xuất tệp</strong>. Worker xuất dữ liệu rồi yêu cầu controller tạo một volume riêng. Lấy tên volume Docker thực trong <code>result.docker_target</code> của phiên. Workload đang chạy tiếp tục dùng mount hiện tại cho tới khi quản trị viên chuyển dịch vụ.</li>
+<li><strong>Bản V1</strong> được đọc theo cấu trúc manifest V1, xác minh archive bằng SHA-256 lúc phục hồi. Có thể xuất tệp để xem xét. Nạp DB tự động, cấp volume mới và dựng Compose tin cậy cần bản V2 có chữ ký đã xác minh.</li>
+</ul>
+<h3 id="khi-mat-may-chu-goc">7.4 Khi mất máy chủ gốc</h3>
+<p>Trước sự cố, cần có bản sao ở đích độc lập, gói kết nối/khóa, mật khẩu mở gói và thông tin xác minh máy nguồn lưu bên ngoài host. Trên máy mới, cài V2, tạo admin, nhập gói, ghim khóa nguồn theo mục 8, khai báo lại profile DB đích khi cần. Nếu phục hồi từ ổ local, gắn kho vào đúng <code>BACKUP_ROOT</code>. Nếu từ cloud, thử quyền đọc ở đúng remote/prefix. Quét kho, phục hồi sang nơi mới và xác minh một tệp hoặc truy vấn đã biết trước. Chỉ chuyển ứng dụng khi kiểm tra đạt. Một bản phục hồi tệp có thể hoàn tất với chữ ký chưa xác minh nếu chưa ghim khóa nguồn. Để xác nhận xuất xứ, kiểm tra ô <strong>Chữ ký</strong>.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/khoa">8. Khóa mã hóa, khóa ký và bộ khôi phục</h2>
+<h3 id="chon-khoa-archive-cho-tac-vu">8.1 Chọn khóa archive cho tác vụ</h3>
+<ul>
+<li><strong>Tạo khóa archive</strong> tạo khóa đối xứng 256 bit ngẫu nhiên, trả ID khóa. Chọn ID trong <strong>Tác vụ → Nơi lưu</strong> để mã hóa archive và manifest bằng AES-256-GCM. <strong>Bản rõ</strong> vẫn có hash và dấu hoàn tất đã ký.</li>
+<li><strong>Tạo khóa từ mật khẩu</strong> nhận cụm mật khẩu 14–512 ký tự, dẫn xuất khóa qua scrypt và lưu khóa kết quả trong vault để worker chạy theo lịch. Giữ gói đã xuất chứa đúng ID và khóa. Nhập lại cùng cụm mật khẩu để tạo khóa mới không thay thế việc khôi phục khóa gốc có salt riêng.</li>
+<li><strong>Tạo khóa công khai</strong> nhận tên danh tính, tạo cặp X25519. <strong>Khóa công khai</strong> liệt kê tên và phần công khai. Chọn danh tính này ở ô mã hóa X25519 của tác vụ. Công cụ dùng khóa công khai để mã hóa và cần phần riêng khi giải mã. Phần riêng được lưu trong vault và bộ khôi phục.</li>
+<li><strong>Xoay khóa archive</strong> cần mật khẩu admin và tạo một ID mới. Sửa các tác vụ muốn chuyển sang khóa mới, chạy thử, rồi xuất lại bộ khôi phục. Các archive cũ vẫn phụ thuộc khóa cũ.</li>
+<li><strong>Ngừng khóa archive</strong> nhận ID và mật khẩu admin. Hệ thống chặn khi khóa còn được tác vụ tham chiếu hoặc là khóa đối xứng cuối cùng. Việc này gỡ khóa khỏi vault hoạt động. Những bản lịch sử dùng khóa đó sẽ cần nhập lại đúng khóa từ bản dự phòng mới có thể đọc. Kiểm tra khả năng mở bản cũ trên host thử trước khi ngừng khóa.</li>
+</ul>
+<h3 id="xac-minh-danh-tinh-may-nguon">8.2 Xác minh danh tính máy nguồn</h3>
+<p>Sau bản sao đầu tiên, vào <strong>Quản trị → Khóa ký máy này</strong>. Lưu <code>host_id</code>, <code>public_key</code> và vân tay SHA-256 ở nơi tin cậy. V2 dùng <strong>Ed25519</strong> để ký manifest, lưu chữ ký trong COMPLETE. Trên máy phục hồi, <strong>Tin cậy máy nguồn</strong> nhận ba giá trị trên cùng mật khẩu admin. Đối chiếu fingerprint qua kênh độc lập trước khi ghim. Nếu đã ghim một khóa khác cho cùng host, ứng dụng từ chối thay. Khóa ký xác nhận xuất xứ. Khóa archive/X25519 dùng để mở nội dung.</p>
+<h3 id="xuat-va-nhap-goi">8.3 Xuất và nhập gói</h3>
+<p><strong>Quản trị → Xuất kết nối và khóa</strong> yêu cầu mật khẩu tài khoản hiện tại và mật khẩu <strong>mở gói</strong> dài 14–256 ký tự. Trình duyệt tải <code>rclone-v2-keys.txt</code>. Gói mã hóa chứa cấu hình các remote, gồm cả thông tin Crypt, khóa archive đối xứng và danh tính X25519. Cất gói ngoài host và giữ mật khẩu mở gói ở nơi kiểm soát riêng. Xuất lại sau khi đổi remote hoặc khóa.</p>
+<p><strong>Nhập gói kết nối</strong> yêu cầu mật khẩu admin trên máy đích, mật khẩu mở gói và <em>nội dung</em> tệp đã xuất. Dán toàn bộ nội dung, chọn <strong>Kiểm tra rồi nhập</strong>, đọc danh sách remote và xác nhận. Dữ liệu trùng tên nhưng khác cấu hình/khóa có thể bị từ chối. Gói này không chứa dữ liệu backup, tài khoản WebUI, tác vụ, SQLite, profile DB hay khóa ký riêng của host. Để khôi phục nguyên trạng bộ điều khiển, lưu cả dữ liệu vận hành theo mục 10.</p>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/giu-ban">9. Giữ bản, kho cách ly và bảo trì</h2>
+<h3 id="xem-truoc-hoac-tu-ong-ap-dung-chinh-sach-giu-ban">9.1 Xem trước hoặc tự động áp dụng chính sách giữ bản</h3>
+<p>Trong <strong>Quản trị → Chính sách giữ bản</strong>, chọn tác vụ. Mặc định xem bản <strong>local</strong>, đánh dấu <strong>Áp dụng cho bản cloud</strong> để xét riêng đích remote. <strong>Giữ gần nhất</strong> giữ N phiên mới. <strong>Số tuần</strong> giữ bản mới nhất của mỗi tuần có dữ liệu trong số kỳ yêu cầu. <strong>Số tháng</strong> hoạt động tương tự theo tháng. Đây là hợp các nhóm giữ, vì vậy tổng số bản còn lại có thể nhiều hơn N. Dùng 0 ở tuần/tháng để bỏ tiêu chí đó.</p>
+<p>Bấm <strong>Xem trước</strong> rồi đọc danh sách đường dẫn dự kiến loại. Mặc định biểu mẫu thủ công là 7 bản gần nhất, 4 tuần và 12 tháng. Máy chủ mặc định bảo vệ ít nhất 2 bản gần nhất khi có đủ, giới hạn tối đa 5 ứng viên mỗi lượt thủ công. Bản đã ghim và bản có lần phục hồi thử gần nhất được giữ. Phải có bằng chứng phục hồi thử tại <strong>chính đích đang xét</strong>. Khi vượt trần, hệ thống chặn cả kế hoạch. Chỉ khi được phép mới xuất hiện bước xác nhận bằng mật khẩu admin. Kế hoạch hết hạn sau 10 phút. Máy chủ tính lại tập ứng viên và xác minh bản bảo vệ trước khi áp dụng.</p>
+<p>Để tự động hóa, trong tác vụ mở <strong>Lịch chạy → Tự động giữ bản sau lần sao lưu thành công</strong>. Bật <strong>local</strong> và/hoặc <strong>cloud</strong>, đặt <strong>Giữ bản mới nhất</strong> và xác nhận mật khẩu khi lưu. WebUI gửi thêm 4 tuần, 12 tháng, tối thiểu 2 bản và trần 3 bản mỗi đích mỗi lượt. Worker xét sau khi bước sao lưu hoàn tất. Nếu thiếu bằng chứng, tên lạ, chữ ký sai, có bản dở hoặc kho thay đổi, việc dọn có thể bị khóa. Đọc kết quả retention trong chi tiết phiên.</p>
+<h3 id="kho-cach-ly">9.2 Kho cách ly</h3>
+<p>Khi áp dụng, bản bị loại khỏi <code>runs</code> được đưa sang <code>.quarantine/&lt;run-id&gt;</code> của cùng tác vụ. Ở cloud quá trình gồm sao chép, kiểm tra lại và xóa tệp nguồn đã xác định. Vì giữ bản trong cách ly nên dung lượng có thể chưa giảm. <strong>Quản trị → Kho cách ly</strong> cho chọn biên nhận. Nhập mật khẩu và bấm <strong>Kiểm tra và đưa về kho</strong> để trả về vị trí cũ khi điều kiện kiểm tra đạt. Chạy quét lại để xác nhận bản xuất hiện.</p>
+<h3 id="bao-tri-theo-tac-vu">9.3 Bảo trì theo tác vụ</h3>
+<p>Mở <strong>Tác vụ → dấu ba chấm → Bảo trì kho</strong>.</p>
+<ul>
+<li><strong>Chu kỳ xác minh (giờ)</strong> từ 0–8.760, ví dụ <code>168</code> để chạy mỗi tuần. <code>0</code> tắt lịch bảo trì. Lịch này độc lập với giờ sao lưu của tác vụ.</li>
+<li><strong>Dọn bản dở sau (giờ)</strong> từ 0–8.760. <code>0</code> giữ lại. Giá trị dương cho phép lượt bảo trì theo lịch dọn vùng dở đã đủ tuổi và có biên nhận V2 khớp tác vụ, host, đích và tệp được phép.</li>
+<li><strong>Dọn kho cách ly sau (ngày)</strong> từ 0–3.650. <code>0</code> giữ cách ly để có thể trả lại. Giá trị dương cho phép xóa hẳn bản đủ tuổi nếu tại cùng đích còn bản đã phục hồi thử, vượt xác minh hiện tại và các điều kiện biên nhận đạt.</li>
+<li><strong>Lưu chính sách</strong> cần mật khẩu admin. Đặt TTL dương mà chu kỳ xác minh bằng 0 sẽ không tạo lượt dọn định kỳ. <strong>Chỉ xác minh ngay</strong> tạo một phiên bảo trì mới với hai giá trị dọn bằng 0 cho riêng lần đó.</li>
+<li>Worker đọc lại archive local/cloud, kiểm tra chữ ký, kích thước và SHA-256. Đích lỗi chặn dọn ở đích đó. Xem <strong>Lịch sử → Chi tiết → Thông tin kỹ thuật</strong> để đọc <code>verified</code>, <code>errors</code>, <code>removed</code>. Đọc lại cloud tiêu thụ băng thông và dung lượng tạm trên máy phục hồi.</li>
+</ul>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/quan-tri">10. Quản trị và theo dõi vận hành</h2>
+<h3 id="tao-nguoi-dung-va-cap-quyen">10.1 Tạo người dùng và cấp quyền</h3>
+<p>Trong <strong>Quản trị → Tài khoản và quyền</strong>, <strong>Tạo người dùng</strong> nhận tên, mật khẩu và vai trò. <strong>Phân quyền</strong> cho chọn người dùng, vai trò và toàn bộ tác vụ người đó được phép truy cập.</p>
+<ul>
+<li><strong>viewer / Chỉ xem</strong> thấy tác vụ và lịch sử được cấp, đọc chi tiết và tự đổi mật khẩu.</li>
+<li><strong>operator / Vận hành</strong> có thêm quyền chạy, yêu cầu hủy và thử lại trong phạm vi tác vụ được cấp.</li>
+<li><strong>admin / Quản trị viên</strong> quản lý toàn bộ tác vụ, remote, người dùng, bản phục hồi, khóa và chính sách. Danh sách cấp riêng theo tác vụ áp dụng cho hai vai trò còn lại.</li>
+</ul>
+<p>Sau khi tạo viewer/operator, mở <strong>Phân quyền</strong>, đánh dấu các tác vụ cần giao và lưu. Mỗi lần lưu <strong>thay thế toàn bộ danh sách cũ</strong>, đồng thời thu hồi các phiên đăng nhập của người được chỉnh quyền. Không thể tự thay vai trò hiện tại ở hộp này. <strong>Đổi mật khẩu</strong> yêu cầu mật khẩu hiện tại và mật khẩu mới, sau đó đăng nhập lại vì mọi phiên của tài khoản đó đã hết hiệu lực.</p>
+<h3 id="suc-khoe-canh-bao-va-nhat-ky">10.2 Sức khỏe, cảnh báo và nhật ký</h3>
+<p><strong>Sức khỏe hệ thống</strong> hiển thị tuổi danh mục Docker (giây), danh mục có sẵn không, có controller không, ID phiên đang chạy, dung lượng còn trống ở <code>/backups</code>, <code>/restore</code>, <code>/tmp</code>, công cụ client tìm thấy và phiên bản schema SQLite. Danh mục cập nhật khoảng 10 giây, ngưỡng cũ là 45 giây. Nếu danh mục cũ, kiểm tra <code>discovery</code>, <code>catalog</code> và socket của Docker. Các mục đường dẫn trong màn hình này là đường dẫn <strong>trong worker</strong>.</p>
+<p><strong>Cảnh báo</strong> hiển thị tối đa 100 cảnh báo gần nhất, gồm trạng thái đang xảy ra và đã phục hồi. Vòng giám sát xét tác vụ bật lịch khoảng mỗi 120 giây, theo dõi lần backup gần nhất có lỗi và quá thời hạn RPO (thời gian tối đa kỳ vọng giữa các bản thành công). Ngưỡng mặc định 48 giờ. Mã hiện tính mốc thành công cho cảnh báo RPO từ phiên thành công gắn với tác vụ, vì vậy bảo trì thành công cũng có thể ảnh hưởng mốc này. Khi kiểm tra cam kết sao lưu, hãy kiểm tra thêm <strong>loại phiên Sao lưu</strong>, thời gian và bản sao ở đích cần dùng.</p>
+<p><strong>Nhật ký</strong> hiển thị tối đa 200 bản ghi quản trị mới nhất. Mỗi dòng cho biết thao tác, tài khoản và giờ địa phương của trình duyệt. Gõ tên tài khoản hoặc thao tác để lọc. Mở một dòng để xem mã bản ghi, lệnh API gốc và đối tượng nếu có. Đối với lỗi của một phiên, xem thêm sự kiện ở <strong>Lịch sử → Chi tiết</strong>.</p>
+<h3 id="thong-bao-email-telegram-va-discord">10.3 Thông báo email, Telegram và Discord</h3>
+<p>Khai báo kênh trên host trong <code>runtime/notify/channels.json</code>, được mount chỉ đọc vào dịch vụ <strong>web</strong>. Ví dụ cấu trúc với các giá trị giữ chỗ, tất cả kênh ban đầu đều tắt.</p>
+<pre><code class="language-json">{
+  &quot;enabled&quot;: [],
+  &quot;email&quot;: {
+    &quot;host&quot;: &quot;smtp.example.org&quot;, &quot;port&quot;: 465,
+    &quot;from&quot;: &quot;backup@example.org&quot;, &quot;to&quot;: &quot;ops@example.org&quot;,
+    &quot;user&quot;: &quot;backup@example.org&quot;, &quot;password&quot;: &quot;THAY_BANG_MAT_KHAU_SMTP&quot;
+  },
+  &quot;telegram&quot;: {&quot;token&quot;: &quot;THAY_BANG_TOKEN_BOT&quot;, &quot;chat_id&quot;: &quot;THAY_BANG_CHAT_ID&quot;},
+  &quot;discord&quot;: {&quot;webhook&quot;: &quot;https://discord.com/api/webhooks/ID/TOKEN&quot;}
+}
+</code></pre>
+<p>Trong <code>enabled</code>, thêm tên kênh cần dùng, ví dụ <code>[&quot;email&quot;,&quot;telegram&quot;]</code>. Email dùng SMTP qua TLS trực tiếp, port mặc định 465. Telegram cần token bot và ID cuộc trò chuyện. Discord dùng URL webhook. Chỉ cấp quyền đọc tệp cho người vận hành và dịch vụ cần dùng. Quản trị viên có thể gọi <strong>POST /api/v2/notifications/test</strong> để kiểm tra, kết quả trả số kênh được gọi. Lỗi gửi thông báo không biến bản backup đã hoàn tất thành bản lỗi.</p>
+<h3 id="sao-luu-chinh-d2f-sync">10.4 Sao lưu chính D2F-Sync</h3>
+<p><strong>Quản trị → Sao lưu SQLite</strong> yêu cầu mật khẩu admin, dùng SQLite backup API và kiểm tra integrity trước khi trả tên <code>runtime/web/recovery-….sqlite</code>. Tệp có dữ liệu tài khoản, phiên, tác vụ và lịch sử. Hãy chuyển bản này đến nơi được bảo vệ. Để giữ đầy đủ cấu hình, đợi hàng đợi rỗng, dừng stack có cả các thành phần tùy chọn đã bật, rồi sao lưu <strong>runtime/</strong>, <strong>.env</strong>, Compose và secret ngoài stack. Khởi động lại với cùng các tệp Compose/profile sau khi sao chép. Bản sao các thư mục này và bản sao dữ liệu Docker phục vụ hai nhu cầu phục hồi riêng.</p>
+<h3 id="chuc-nang-hien-co-qua-api">10.5 Chức năng hiện có qua API</h3>
+<p>Các màn hình web gọi JSON dưới <code>/api/v2/</code>. Client nội bộ dùng phiên cookie sau đăng nhập. Các yêu cầu thay đổi sau đăng nhập cần <code>Content-Type: application/json</code> và header <code>X-CSRF-Token</code> lấy từ <code>GET /api/v2/auth/me</code>. Thao tác nhạy cảm cần thêm trường <code>password</code> của admin. Không đưa cookie, CSRF hoặc mật khẩu vào tài liệu hay log.</p>
+<ul>
+<li><strong>Theo dõi tình trạng</strong> qua <code>GET /health/live</code> (web trả lời) và <code>GET /health/ready</code> (web truy cập được SQLite và worker trả lời). Hai đường dẫn nằm ngoài tiền tố API. Chúng không thử đăng nhập cloud. <code>GET /api/v2/system/version</code> trả phiên bản ứng dụng và ID host.</li>
+<li><strong>Xem và thu hồi phiên của mình</strong> qua <code>GET /api/v2/auth/sessions</code> và <code>DELETE /api/v2/auth/sessions/&lt;id&gt;</code>. Các chức năng này có trong API. Giao diện hiện cung cấp đăng xuất và đổi mật khẩu.</li>
+<li><strong>Theo dõi sự kiện liên tục</strong> qua <code>GET /api/v2/runs/&lt;id&gt;/events</code>. Dùng <code>Accept: text/event-stream</code> cho SSE và <code>Last-Event-ID</code> để nối tiếp. Với JSON, có thể dùng <code>?after=&lt;seq&gt;</code>, tối đa 200 sự kiện mỗi lần. Trang lịch sử dùng làm mới định kỳ.</li>
+<li><strong>Chống gửi trùng</strong> khi chạy dùng <code>Idempotency-Key</code> với <code>POST /api/v2/jobs/&lt;id&gt;/runs</code>; khi áp dụng khôi phục, WebUI dùng ID kế hoạch. Khi sửa tác vụ, gửi đúng <code>version</code> đã đọc. Nếu hai cửa sổ sửa đồng thời và nhận 409, tải lại rồi đối chiếu trước khi lưu.</li>
+<li><strong>Ghim một bản cần giữ</strong> qua <code>POST /api/v2/copies/pin</code>, ví dụ cấu trúc <code>{&quot;ref&quot;:{&quot;remote&quot;:&quot;&quot;,&quot;folder&quot;:&quot;DUONG_DAN_PHIEN&quot;},&quot;value&quot;:true}</code>. Dùng đường dẫn phiên chính xác từ màn hình quét và tên remote tương ứng, hoặc chuỗi rỗng cho local. <code>false</code> bỏ ghim. Bản ghim được chính sách giữ lại.</li>
+<li><strong>Đối soát sau sự cố</strong> dùng khi phiên hiện <strong>Cần đối soát</strong>. Kiểm tra journal, container thực tế, thư mục xuất, volume và database có thể đã được tạo. Sau khi quản trị viên xác nhận tình trạng và xử lý tài nguyên dở, gọi <code>POST /api/v2/runs/&lt;id&gt;/reconcile</code> cùng <code>password</code> và <code>acknowledged: true</code>. Hệ thống ghi nhận <strong>Gián đoạn</strong> và giải phóng khóa. Thao tác này không tự hoàn tác dữ liệu.</li>
+<li><strong>RPO theo tác vụ</strong> có thể gửi bằng trường <code>rpo_hours</code> (1–8.760 giờ) khi tạo/sửa qua API. Biểu mẫu WebUI hiện không có ô RPO. Lưu tác vụ từ web dùng mặc định 48 giờ của máy chủ.</li>
+</ul>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/dien-tap">11. Diễn tập ứng dụng và chuyển một service Compose</h2>
+<h3 id="dung-ung-dung-thu-trong-mang-co-lap">11.1 Dựng ứng dụng thử trong mạng cô lập</h3>
+<p>Sao lưu tệp Compose và các container có mount liên quan, sau đó phục hồi bản có chữ ký tin cậy sang thư mục mới. Mở <code>compose.review.json</code> để đọc những mục còn thiếu, kiểm tra <code>compose.recovery.json</code> và đối chiếu mount với dữ liệu. Cấu hình phục hồi chỉ giữ phần được nhận diện. Các tùy chọn như command, entrypoint, cổng công bố, thiết bị, quyền đặc biệt và secret cần được quản trị viên đánh giá riêng. Tên biến môi trường có thể được lưu, giá trị phải cấp lại.</p>
+<p>Trên host cần Python 3, Docker Compose, image từng service đã có sẵn và ghim bằng digest dạng <code>ten-image@sha256:…</code>. Khi kiểm tra TCP, cần thêm image <code>local/rclone-backup:2-dev</code>. Mỗi service cần healthcheck trong image hoặc kiểm tra TCP được chỉ định. Ví dụ đã phục hồi service tên <code>redis</code>:</p>
+<pre><code class="language-bash">sudo python3 rehearse.py start /var/lib/rclone-restore-v2/ban-thu --tcp redis=6379
+</code></pre>
+<p>Có thể lặp lại <code>--tcp SERVICE=PORT</code> cho các service, dùng <code>--timeout</code> để đổi số giây chờ (mặc định 90). <code>--env-json /duong/dan/env.json</code> cung cấp đối tượng JSON từ tên biến sang giá trị chuỗi. Bảo vệ tệp secret ở quyền 0600. Công cụ sao chép dữ liệu sang project mới, tạo mạng nội bộ, khởi động và chạy probe. Kết nối TCP thành công cho biết có tiến trình nhận kết nối. Hãy thực hiện thêm truy vấn hoặc đọc tệp nghiệp vụ đại diện.</p>
+<p>Lệnh start in đường dẫn thư mục diễn tập. Dùng đúng đường dẫn đó khi dừng, ví dụ thay <code>ID_DA_IN</code> trong lệnh sau. Container và mạng diễn tập được dọn, dữ liệu diễn tập còn để đối chiếu.</p>
+<pre><code class="language-bash">sudo python3 rehearse.py stop /var/lib/rclone-restore-v2/rbv2-rehearsal-ID_DA_IN
+</code></pre>
+<h3 id="chuyen-workload-that-sang-du-lieu-a-phuc-hoi">11.2 Chuyển workload thật sang dữ liệu đã phục hồi</h3>
+<p><code>cutover.py</code> chạy trên Docker host của workload, thay mount và tạo lại <strong>một service</strong>. Thao tác gây gián đoạn. Điều kiện gồm đúng project/service Compose, một container đang healthy, nhãn <code>backup.v2.allow-cutover=true</code>, healthcheck có ý nghĩa và cổng host cố định nếu có publish. Dừng ghi ở tầng ứng dụng và ghi nhận thời điểm của bản được phục hồi. Dữ liệu phát sinh sau thời điểm đó cần được xử lý trong kế hoạch chuyển.</p>
+<pre><code class="language-bash">sudo python3 cutover.py switch --project myapp --service db -f /srv/myapp/compose.yaml \
+  --restore /var/lib/rclone-restore-v2/ban-thu --bind /var/lib/app=data-1
+sudo python3 cutover.py status --project myapp --service db
+</code></pre>
+<ul>
+<li><code>--project</code> và <code>--service</code> nhận tên Compose thật; <code>-f</code> nhận tệp cấu hình và có thể dùng nhiều lần. <code>--bind</code> ánh xạ đường dẫn <strong>trong container</strong> sang dữ liệu của bản xuất có chữ ký. Ví dụ trên chỉ dùng được nếu service đang có mount tại <code>/var/lib/app</code>.</li>
+<li>Với volume mới do controller cấp, thay ánh xạ bind bằng <code>--volume /var/lib/app=TEN_VOLUME_DA_PHUC_HOI</code>. Công cụ kiểm tra volume có nhãn phục hồi và chưa được container đang chạy sử dụng.</li>
+<li><code>--timeout</code> là số giây chờ (mặc định 90). <code>--state-dir</code> mặc định <code>~/.local/state/rclone-backup-v2</code> của tài khoản chạy công cụ. Dùng cùng tài khoản, project, service và state-dir cho toàn bộ giao dịch. Thư mục này giữ cấu hình và có thể giữ cả dữ liệu bind đang được workload dùng.</li>
+<li><strong>status</strong> đọc trạng thái giao dịch. <strong>rollback</strong> quay về mount/cấu hình trước. <strong>recover</strong> dùng sau gián đoạn giao dịch để tiếp tục hoàn tác. Ví dụ <code>sudo python3 cutover.py rollback --project myapp --service db</code> hoặc thay <code>rollback</code> bằng <code>recover</code> khi phù hợp. Kiểm tra lại healthcheck và truy vấn nghiệp vụ trước khi mở ghi. Ghi mới trên dữ liệu sau chuyển sẽ không tự gộp vào bản cũ khi rollback.</li>
+</ul>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+<section class="guide-chapter">
+<h2 tabindex="-1" id="guide/van-hanh">12. Chuyển từ V1, phân phối và kiểm tra</h2>
+<h3 id="nhap-v1-vao-v2">12.1 Nhập V1 vào V2</h3>
+<p>Trên host thử hoặc host mới, chuẩn bị runtime V2 trống, <strong>trước khi tạo admin</strong>. Tắt lịch V1, đợi tác vụ đang chạy xong, giữ bản dự phòng V1. Sao chép <code>state.json</code> và <code>rclone.conf</code> của V1 vào thư mục riêng, ví dụ <code>/srv/v1-copy</code>. Chạy từ thư mục V2 đã cấu hình. Lệnh thứ hai chỉ đọc và báo số lượng; chỉ chạy lệnh có <code>--apply</code> sau khi đối chiếu đạt.</p>
+<pre><code class="language-bash">sudo docker compose stop web worker
+sudo docker compose run --rm --no-deps -v &quot;$PWD/runtime/web:/data&quot; -v /srv/v1-copy:/v1:ro worker python3 migrate.py
+sudo docker compose run --rm --no-deps -v &quot;$PWD/runtime/web:/data&quot; -v /srv/v1-copy:/v1:ro worker python3 migrate.py --apply
+sudo docker compose up -d
+</code></pre>
+<p>Importer giữ tài khoản admin V1, ánh xạ nguồn thư mục/container, giữ remote, đường dẫn, tham số truyền và nhập lịch sử còn trong state. Backend hoặc trường cấu hình ngoài danh sách V2 sẽ chặn việc nhập. Tất cả lịch vừa nhập đều tắt. Chạy lại đúng bộ dữ liệu đã nhập sẽ được nhận diện qua mã băm. Đối chiếu số bản ghi, thử đăng nhập, quét một bản V1 và chạy thử một bản V2 ở tiền tố riêng trước khi bật lịch. Để quay về V1, dùng lại stack, dữ liệu và kho V1 đã giữ riêng.</p>
+<h3 id="ong-goi-theo-kien-truc-va-kiem-thu-local">12.2 Đóng gói theo kiến trúc và kiểm thử local</h3>
+<p><code>package.py</code> nhận image đã tạo bằng Docker save và ánh xạ <code>ARCH=IMAGE_TAR</code>. Image cần tag <code>local/rclone-backup:2-dev-&lt;arch&gt;</code>, đúng Linux/kiến trúc và có lớp ứng dụng khớp mã nguồn. Ví dụ sau giả định đã chuẩn bị hai image tar. Dùng thư mục đầu ra mới để tránh thay thế gói cũ cùng tên.</p>
+<pre><code class="language-bash">python3 package.py --output ./goi-thu-moi amd64=/duong/dan/amd64.tar arm64=/duong/dan/arm64.tar
+</code></pre>
+<p>Kết quả gồm gói nguồn, gói Ubuntu tương ứng và <code>SHA256SUMS</code>. Có thể truyền <code>armv7=…</code> khi đã có image phù hợp. Danh sách đóng gói hiện lấy ứng dụng chính và các bài thử, chưa gom thư mục <code>gateway/</code> hay image gateway WebDAV tùy chọn. Muốn build gateway, dùng cây nguồn đầy đủ của dự án. Kiểm tra checksum đối chiếu nội dung gói, còn việc xác nhận chạy được trên ARM thật cần thực hiện trên thiết bị.</p>
+<p>Các lệnh sau dành cho <strong>Docker Linux dùng thử</strong> và chạy từ thư mục gốc của dự án. Bài thử tạo Compose project và volume riêng. Lần đầu cần mạng để lấy image.</p>
+<pre><code class="language-bash">bash tests/local.sh
+python3 tests/rehearsal.py
+python3 tests/cutover.py
+</code></pre>
+<p><code>local.sh</code> chạy kiểm thử đơn vị, restart worker, luồng API sao lưu/khôi phục, khôi phục DB giữa các runtime và controller/volume mẫu. <code>rehearsal.py</code> trong <strong>tests/</strong> kiểm tra diễn tập Compose; <code>tests/cutover.py</code> kiểm tra chuyển service và hoàn tác. <code>tests/browser.mjs</code> là bài Playwright cho trình duyệt; dùng stack thử chưa tạo admin, cấu hình <code>TEST_URL</code>, <code>SETUP_TOKEN</code>, Playwright Core và trình duyệt tương thích trước khi chạy <code>node tests/browser.mjs</code>. Đây là bài tạo tài khoản và dữ liệu mẫu. Với Filen thật, kiểm tra quyền, tạo bản nhỏ, quét và phục hồi từ cloud, rồi so byte như mục 2. Ghi nhận kiến trúc do Docker báo khi lặp lại trên ARM thật.</p>
+<h3 id="chan-oan-nhanh-tren-may-chu">12.3 Chẩn đoán nhanh trên máy chủ</h3>
+<pre><code class="language-bash">sudo docker compose ps
+sudo docker compose logs --tail 80 web worker catalog discovery
+curl -fsS http://127.0.0.1:8788/health/live
+curl -fsS http://127.0.0.1:8788/health/ready
+</code></pre>
+<ul>
+<li><strong>Web mở được nhưng không thấy container</strong> — xem tuổi catalog, tình trạng discovery/catalog, socket Docker và danh sách mount. Container mang nhãn nội bộ được lọc. Viewer/operator cần được admin cấp tác vụ.</li>
+<li><strong>Lưu tác vụ báo nguồn không hợp lệ</strong> — worker kiểm tra sự tồn tại của nguồn ngay lúc lưu. So tên volume, ID container, quyền đọc, <code>SOURCE_ROOT</code> thực và đường dẫn tương đối. Với stop, kiểm tra controller. Lỗi nhóm đang ghi chung có thể chỉ lộ khi chạy.</li>
+<li><strong>PermissionError hoặc hết dung lượng</strong> — kiểm tra đúng chủ sở hữu của hai thư mục đích, dung lượng đĩa local/restore và tmpfs. Xem <strong>Dung lượng còn trống</strong> trong Sức khỏe hệ thống. Để đổi tài nguyên worker cần tạo lại container theo Compose đã cập nhật.</li>
+<li><strong>Kiểm tra remote đạt nhưng backup lỗi</strong> — thử ghi/đọc chính thư mục đích bằng tài khoản đã lưu. Kiểm tra quota, prefix/bucket, quyền ghi và khả năng đọc lại. Với Filen kiểm tra API key sau khi đổi mật khẩu. Với gateway standalone kiểm tra mã 2FA khi container khởi động lại.</li>
+<li><strong>Quét không thấy bản</strong> — so lại local/cloud, remote Crypt hay remote cơ sở, tiền tố và thư mục bắt đầu quét. Với bản mã hóa, nhập đúng bộ khóa. Xem trực tiếp thư mục phiên để kiểm tra ba tệp metadata. Đừng tự tạo COMPLETE cho bản còn dở.</li>
+<li><strong>Không nạp được DB hoặc volume</strong> — đọc trạng thái chữ ký, tên profile nguồn, loại/phiên bản engine đích, chế độ nơi mới, quyền kết nối và controller. Với SQL kiểm tra quyền tạo database. Với bản V1, dùng chức năng xuất tệp.</li>
+<li><strong>Lỗi 409 hoặc kế hoạch hết hạn</strong> — tải lại tác vụ hoặc tạo bản xem trước mới. <strong>Cần đối soát</strong> sau khi mất điện ở bước thay đổi đích thì kiểm tra tài nguyên thật trước khi xác nhận qua API.</li>
+<li><strong>Muốn dừng stack</strong> — chạy <code>sudo docker compose stop</code> trong thư mục cài và dùng lại các tùy chọn Compose cho dịch vụ mở rộng. Để chạy lại dùng <code>sudo docker compose up -d</code>. Lưu trữ bản sao host, runtime và các khóa đúng quy trình trước khi thay ổ hoặc cài mới.</li>
+</ul>
+<h3 id="tai-lieu-va-ma-oi-chieu">Tài liệu và mã đối chiếu</h3>
+<ul>
+<li>Hướng dẫn cài đặt và vận hành (<code>README.md</code>).</li>
+<li>Dịch vụ, mount, profile và giá trị mặc định. Compose (<code>compose.yaml</code>) · Trình cài (<code>install.sh</code>) · Controller (<code>compose.controller.yaml</code>) · Gateway Filen (<code>gateway/server.js</code>)</li>
+<li>Nút, trường nhập và quyền truy cập thực tế. Màn hình (<code>app/public/views.js</code>) · Hành động WebUI (<code>app/public/ui.js</code>) · API và lịch (<code>app/web.py</code>) · Backend Rclone (<code>app/remotes.py</code>)</li>
+<li>Cơ chế tạo, xác minh, khôi phục và quản lý kho. Worker (<code>app/worker.py</code>) · Archive và manifest (<code>app/engine.py</code>) · Khóa (<code>app/archive_crypto.py</code>) · Retention (<code>app/retention.py</code>) · Bảo trì (<code>app/maintenance.py</code>)</li>
+</ul>
+<a class="guide-back" href="#guide/contents">Về mục lục</a>
+</section>
+</div>
+</div>
+</article>
+</main>
+</body>
+</html>

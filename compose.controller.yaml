@@ -1,0 +1,24 @@
+services:
+  worker:
+    volumes:
+      - control-rpc:/control:ro
+  controller:
+    image: ${V2_IMAGE:-local/rclone-backup:2-dev}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    labels: {backup.internal: "true"}
+    network_mode: none
+    pids_limit: 48
+    mem_limit: 128m
+    cpus: 0.5
+    command: [python3, control.py]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - control-rpc:/control
+      - ./runtime/control:/control-state
+      - ${RESTORE_ROOT:-/var/lib/rclone-restore-v2}:/verified-exports:ro
+volumes:
+  control-rpc:

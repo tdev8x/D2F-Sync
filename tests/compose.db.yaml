@@ -1,0 +1,18 @@
+services:
+  pg:
+    image: postgres:18-alpine
+    environment: {POSTGRES_PASSWORD: fixture-test-only}
+    tmpfs: [/var/lib/postgresql]
+  maria:
+    image: mariadb:11
+    environment: {MARIADB_ROOT_PASSWORD: fixture-test-only, MARIADB_DATABASE: sample}
+    tmpfs: [/var/lib/mysql]
+  redis:
+    image: redis:7-alpine
+    tmpfs: [/data]
+  test:
+    image: local/rclone-backup:2-dev
+    entrypoint: [python3,/tests/dbloop.py]
+    environment: {PYTHONPATH: /app}
+    volumes: [./:/tests:ro]
+    tmpfs: [/profiles]

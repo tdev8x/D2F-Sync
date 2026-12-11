@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101e34">
+  <title>D2F-Sync</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/views.js" defer></script>
+  <script src="/ui.js" defer></script>
+</head>
+<body data-view="loading">
+  <a class="skip" href="#app">Đến nội dung chính</a>
+  <aside class="rail">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><span>D2F-<b>Sync</b></span></div>
+    <nav id="nav" aria-label="Điều hướng chính"></nav>
+    <div id="account"></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span class="crumb">Không gian làm việc <i>/</i> <strong id="crumb"></strong></span><span id="today"></span></header>
+    <main id="app" tabindex="-1">Đang kết nối…</main>
+    <footer class="app-footer">© Docker to Filen Sync - TDev Team</footer>
+  </div>
+  <dialog id="dialog" aria-labelledby="modal-title"></dialog>
+  <p id="note" role="alert" hidden></p>
+</body>
+</html>

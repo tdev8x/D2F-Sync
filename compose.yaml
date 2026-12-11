@@ -1,0 +1,102 @@
+name: rclone-backup-v2
+x-base: &base
+  image: ${V2_IMAGE:-local/rclone-backup:2-dev}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  labels: {backup.internal: "true"}
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=64m"]
+  pids_limit: 96
+  mem_limit: 384m
+  cpus: 1
+services:
+  web:
+    <<: *base
+    build: .
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - ./runtime/web:/data
+      - ./runtime/notify:/notify:ro
+      - rpc:/rpc:ro
+    ports: ["127.0.0.1:${PORT:-8788}:8788"]
+    healthcheck:
+      test: ["CMD","python3","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/health/live',timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+  worker:
+    <<: *base
+    mem_limit: ${WORKER_MEMORY:-2g}
+    cpus: ${WORKER_CPUS:-2}
+    pids_limit: 192
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=${WORKER_TMP_SIZE:-512m}"]
+    command: [python3, worker.py]
+    environment:
+      SOURCE_ROOT: ${SOURCE_ROOT:-/srv}
+    cap_add: [DAC_READ_SEARCH]
+    volumes:
+      - rpc:/rpc
+      - ./runtime/vault:/vault
+      - ./runtime/keys:/keys
+      - ./runtime/profiles:/profiles:ro
+      - catalog:/catalog:ro
+      - type: bind
+        source: ${SOURCE_ROOT:-/srv}
+        target: /sources
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${VOLUME_ROOT:-/var/lib/docker/volumes}
+        target: /volumes
+        read_only: true
+        bind: {create_host_path: false}
+      - ${BACKUP_ROOT:-/var/backups/rclone-v2}:/backups
+      - ${RESTORE_ROOT:-/var/lib/rclone-restore-v2}:/restore
+  catalog:
+    <<: *base
+    command: [python3, catalog.py]
+    network_mode: none
+    volumes:
+      - discovery:/discovery:ro
+      - catalog:/catalog
+  discovery:
+    <<: *base
+    command: [python3, catalog_proxy.py]
+    network_mode: none
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - discovery:/discovery
+  filen-webdav:
+    profiles: ["webdav"]
+    build:
+      context: ./gateway
+    image: ${WEBDAV_IMAGE:-local/filen-webdav:latest}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=256m"]
+    pids_limit: 256
+    mem_limit: ${WEBDAV_MEMORY:-1g}
+    cpus: ${WEBDAV_CPUS:-1}
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "1900"
+      FILEN_EMAIL: ${FILEN_EMAIL:-}
+      FILEN_PASSWORD: ${FILEN_PASSWORD:-}
+      FILEN_2FA: ${FILEN_2FA:-}
+      WEBDAV_USER: ${WEBDAV_USER:-v2}
+      WEBDAV_PASS: ${WEBDAV_PASS:-}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:1900/').then(r=>process.exit(r.status===401||r.status===207?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  discovery:
+  rpc:
+  catalog:

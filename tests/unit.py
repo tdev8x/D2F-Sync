@@ -1,0 +1,89 @@
+import io, json, os, sys, tarfile, tempfile, unittest, uuid
+from pathlib import Path
+sys.path.insert(0,'/app')
+import db, engine, migrate, remotes
+from common import *
+class Regression(unittest.TestCase):
+    def test_dashboard_totals_respect_grants_and_history_window(self):
+        import sqlite3, time, web
+        from unittest.mock import patch
+        with sqlite3.connect(':memory:') as conn:
+            conn.row_factory=sqlite3.Row
+            conn.executescript('CREATE TABLE runs(job,kind,state,created); CREATE TABLE grants(user,job);')
+            now=time.time()
+            conn.executemany('INSERT INTO runs VALUES(?,?,?,?)',[('a','backup','succeeded',now)]*160+
+                [('b','backup','failed',now),('a','backup','failed',now-10*86400),('a','restore','failed',now)])
+            conn.execute('INSERT INTO grants VALUES(?,?)',('reader','b'))
+            with patch.object(db,'rows',side_effect=lambda sql,*args:conn.execute(sql,args).fetchall()):
+                admin=web.activity_week({'role':'admin','user':'admin'},'Asia/Ho_Chi_Minh')
+                viewer=web.activity_week({'role':'viewer','user':'reader'},'Asia/Ho_Chi_Minh')
+                self.assertEqual(len(admin),7)
+                self.assertEqual((sum(d['ok'] for d in admin),sum(d['bad'] for d in admin)),(160,1))
+                self.assertEqual((sum(d['ok'] for d in viewer),sum(d['bad'] for d in viewer)),(0,1))
+
+    def test_dst_and_preview(self):
+        import datetime as dt, timing
+        job={'timezone':'America/New_York','schedule':'daily','time':'02:30'}
+        now=dt.datetime(2025,3,8,12,tzinfo=dt.timezone.utc)
+        times=timing.upcoming(job,now)
+        self.assertEqual(times[0],'2025-03-10T02:30:00-04:00')
+        self.assertEqual(len(times),3)
+
+    def test_compose_recovery(self):
+        import compose_recovery
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            f=root/'compose.yaml'
+            f.write_text('services:\n  probe:\n    image: alpine:3.23\n    environment: {KEY: private-value}\n    ports: ["1234:80"]\n    volumes: ["probe:/data"]\n')
+            cfg=compose_recovery.definition(f)
+            manifest={'artifacts':[{'id':'data-1'}],'sources':[{'kind':'compose','services':cfg},{'service':'probe','mount':'/data','artifact_id':'data-1'}]}
+            compose_recovery.build(manifest,root)
+            raw=(root/'compose.recovery.json').read_text()
+            self.assertNotIn('private-value',raw)
+            data=json.loads(raw)
+            self.assertTrue(data['networks']['recovery']['internal'])
+            self.assertNotIn('ports',data['services']['probe'])
+            self.assertEqual(data['services']['probe']['volumes'][0]['source'],'./data-1')
+
+    def test_archive_metadata(self):
+        import archive_io
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/'src';source.mkdir()
+            f=source/'proof';f.write_bytes(b'test');os.chmod(f,0o640)
+            os.setxattr(f,'user.proof',b'preserved')
+            p=root/'item.tar.gz'
+            with tarfile.open(p,'w:gz') as tar:
+                result=archive_io.capture(tar,source,lambda:None)
+            self.assertEqual(result['bytes'],4)
+            dst=root/'restored';dst.mkdir()
+            engine.extract_archive(p,dst,[0,0],lambda:None)
+            self.assertEqual(os.getxattr(dst/'proof','user.proof'),b'preserved')
+            self.assertEqual((dst/'proof').stat().st_mode&0o777,0o640)
+
+    def test_archive_policy(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t)
+            for name,kind in [('../bad',tarfile.REGTYPE),('/bad',tarfile.REGTYPE),('link',tarfile.SYMTYPE),('hard',tarfile.LNKTYPE),('fifo',tarfile.FIFOTYPE)]:
+                p=root/'a.tar.gz'
+                with tarfile.open(p,'w:gz') as f:
+                    x=tarfile.TarInfo(name);x.type=kind;f.addfile(x)
+                with self.assertRaises(Problem):engine.extract_archive(p,root,[0,0],lambda:None)
+    def test_migration(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t);salt='a'*64
+            pw='fixture-password-v1'
+            j=dict(id='a'*64,name='fixture',containers=['old'],source='',folder='',remote='disk',cloud='abc',time='03:15',enabled=True)
+            (p/'state.json').write_text(dump(dict(admin=dict(user='old',salt=salt,hash=db.pw_hash(pw,salt,True)),jobs=[j],history=[dict(name='old',status='ok')])))
+            (p/'rclone.conf').write_text('[disk]\ntype = local\n')
+            before=filehash(p/'state.json');self.assertEqual(migrate.migrate(p)['jobs'],1)
+            migrate.migrate(p,True);self.assertTrue(migrate.migrate(p,True)['already_imported'])
+            self.assertTrue(db.verify(db.rows('SELECT * FROM users')[0],pw))
+            j=db.rows('SELECT * FROM jobs')[0];self.assertEqual(j['enabled'],0)
+            self.assertEqual(json.loads(j['body'])['sources'][0]['ref'],'')
+            self.assertEqual(before,filehash(p/'state.json'))
+    def test_legacy_manifest(self):
+        a=dict(file='one.tar.gz',sha256='a'*64,bytes=12)
+        m,_=engine.parse_manifest(dump(dict(id='legacy',inputs=[a,a])).encode(),None)
+        self.assertEqual(len(m['artifacts']),1)
+if __name__=='__main__':unittest.main()

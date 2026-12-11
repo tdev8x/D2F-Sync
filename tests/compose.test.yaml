@@ -1,0 +1,43 @@
+services:
+  web:
+    ports: !override []
+    volumes:
+      - web-test:/data
+      - notify-test:/notify:ro
+  worker:
+    environment:
+      SOURCE_ROOT: /srv
+    volumes:
+      - key-test:/keys
+      - profiles-test:/profiles:ro
+      - vault-test:/vault
+      - source-test:/sources:ro
+      - volume-test:/volumes:ro
+      - backup-test:/backups
+      - restore-test:/restore
+  catalog:
+    volumes: !override
+      - catalog:/catalog
+    command: [python3,-c,"import time; time.sleep(3600)"]
+  test:
+    image: ${V2_IMAGE:-local/rclone-backup:2-dev}
+    command: [python3,/tests/e2e.py]
+    volumes:
+      - ./tests:/tests:ro
+      - web-test:/test-web:ro
+      - vault-test:/test-vault
+      - source-test:/fixture
+      - backup-test:/test-backups
+      - restore-test:/test-restore:ro
+      - volume-test:/test-volumes
+      - catalog:/catalog
+volumes:
+  web-test:
+  key-test:
+  vault-test:
+  source-test:
+  volume-test:
+  backup-test:
+  restore-test:
+  notify-test:
+  profiles-test:

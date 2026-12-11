@@ -1,0 +1,24 @@
+services:
+  disposable:
+    image: local/rclone-backup:2-dev
+    labels: {backup.v2.allow-stop: "true"}
+    network_mode: none
+    command: [python3,-c,"import time;time.sleep(900)"]
+  controller:
+    image: local/rclone-backup:2-dev
+    network_mode: none
+    command: [python3,control.py]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - control:/control
+      - journal:/control-state
+      - exports:/verified-exports:ro
+  test:
+    image: local/rclone-backup:2-dev
+    network_mode: none
+    environment: {PYTHONPATH: /app}
+    volumes: [control:/control:ro, exports:/exports, ./volume_fixture.py:/tests/volume_fixture.py:ro]
+volumes:
+  control:
+  journal:
+  exports:

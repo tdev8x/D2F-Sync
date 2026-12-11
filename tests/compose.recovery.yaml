@@ -1,0 +1,42 @@
+services:
+  pg:
+    image: postgres:18-alpine
+    environment: {POSTGRES_PASSWORD: fixture-temp}
+    tmpfs: [/var/lib/postgresql]
+  maria:
+    image: mariadb:11
+    environment: {MARIADB_ROOT_PASSWORD: fixture-temp, MARIADB_DATABASE: sample}
+    tmpfs: [/var/lib/mysql]
+  redis:
+    image: redis:7-alpine
+    tmpfs: [/data]
+  web2:
+    image: local/rclone-backup:2-dev
+    volumes: [second-web:/data, second-rpc:/rpc:ro]
+  worker:
+    volumes:
+      - simulated-cloud:/backups/.remote-test
+  worker2:
+    image: local/rclone-backup:2-dev
+    command: [python3,worker.py]
+    volumes:
+      - second-rpc:/rpc
+      - second-backups:/backups
+      - simulated-cloud:/backups/.remote-test
+      - second-restore:/restore
+      - second-keys:/keys
+      - second-vault:/vault
+    tmpfs: [/tmp]
+  test:
+    command: [python3,/tests/recovery.py]
+    volumes:
+      - second-web:/second-admin:ro
+      - second-restore:/second-restore:ro
+volumes:
+  simulated-cloud:
+  second-web:
+  second-rpc:
+  second-backups:
+  second-restore:
+  second-keys:
+  second-vault:
