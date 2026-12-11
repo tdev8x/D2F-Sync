@@ -1,6 +1,7 @@
 {
   "name": "v2-filen-webdav-gateway",
   "version": "1.0.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "description": "Local WebDAV gateway for a Filen account (proxy mode) used by Rclone Backup V2",

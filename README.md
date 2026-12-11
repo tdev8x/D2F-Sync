@@ -1,5 +1,7 @@
 # D2F-Sync
 
+[![Giấy phép GNU AGPL v3](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+
 **Docker to Filen Sync - TDev Team**
 
 Sao lưu và khôi phục dữ liệu Docker trên Ubuntu qua WebUI tiếng Việt. Hỗ trợ Filen, S3, WebDAV, SFTP, Local và Crypt qua Rclone.
@@ -179,3 +181,11 @@ python3 tests/rehearsal.py
 `tests/e2e.py` kiểm tra login, CSRF, quyền, lịch, sao lưu, xác minh, khôi phục file/Compose và retention. `tests/recovery.py` diễn tập hai bộ runtime độc lập và ba hệ database qua API sản phẩm. `tests/restart.py` kiểm tra khởi động lại worker và khóa sau gián đoạn. `tests/browser.mjs` dùng Playwright trên một stack thử mới, cần TEST_URL và SETUP_TOKEN của stack đó.
 
 </details>
+
+## Giấy phép
+
+© 2026 TDev Team. Mã nguồn D2F-Sync do TDev Team phát hành theo [GNU Affero General Public License phiên bản 3](LICENSE) (`AGPL-3.0-only`).
+
+Bạn có thể sử dụng, sửa đổi và phân phối phần mềm theo các điều khoản của giấy phép. Nếu bạn sửa đổi chương trình và cho phép người dùng tương tác với bản sửa đổi qua mạng, hãy cung cấp cho họ cách tải miễn phí mã nguồn tương ứng theo điều 13.
+
+Các thành phần bên thứ ba có giấy phép riêng. Xem [thông tin bản quyền và giấy phép của các thành phần đi kèm](THIRD_PARTY_NOTICES.md).
