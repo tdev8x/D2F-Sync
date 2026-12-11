@@ -150,7 +150,7 @@ function restoreView(){
 function settingsView(){
  const sections=[
  ['person','Tài khoản và quyền',[['Đổi mật khẩu','password'],['Tạo người dùng','user'],['Phân quyền','grants']]],
- ['server','Vận hành',[['Sức khỏe hệ thống','health'],['Cảnh báo','alerts'],['Nhật ký','audit'],['Profile database','dbprofile']]],
+ ['server','Vận hành',[['Sức khỏe hệ thống','health'],['Quyền dừng container','stop-permissions'],['Cảnh báo','alerts'],['Nhật ký','audit'],['Profile database','dbprofile']]],
  ['archive','Kho và chính sách',[['Chính sách giữ bản','retention'],['Kho cách ly','quarantine'],['Sao lưu SQLite','sqlite']]],
  ['key','Khóa mã hóa',[['Tạo khóa archive','newkey'],['Xoay khóa archive','rotatekey'],['Ngừng khóa archive','retirekey'],['Tạo khóa từ mật khẩu','passphrasekey'],['Tạo khóa công khai','identitykey'],['Khóa công khai','identitylist']]],
  ['shield','Xác minh máy nguồn',[['Khóa ký máy này','signinfo'],['Tin cậy máy nguồn','trust']]],

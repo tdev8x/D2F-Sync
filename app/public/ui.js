@@ -115,6 +115,7 @@ async function goTo(id){
  window.scrollTo(0,0)
 }
 async function act(a,id){
+ if(a==='stop-permissions')return showStopPermissions()
  if(a==='page')await goTo(id)
  if(a==='refresh')await refresh()
  if(a==='close')D.close()

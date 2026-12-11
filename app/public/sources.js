@@ -1,3 +1,37 @@
+async function showStopPermissions(preferred){
+ const title='Quyền dừng container'
+ const {connected,items}=await api('stop-permissions')
+ if(!connected||!items.length){
+  modal(title,'<p>'+(connected?'Chưa tìm thấy container ứng dụng.':'Hãy bật Controller trên máy chủ để quản lý quyền dừng.')+'</p>',async()=>{})
+  return
+ }
+ const options=items.map(item=>opt(item.id,item.name+' · '+(item.blocked?'Bị giới hạn trên máy chủ':item.allowed?'Đã cấp quyền':'Chưa cấp quyền'),preferred)).join('')
+ const body='<label>Container ứng dụng<select name="container">'+options+'</select></label>'+
+  '<p data-permission-state></p><small>Quyền gắn với ID container hiện tại và được kiểm tra khi tác vụ yêu cầu dừng để đóng gói.</small>'+
+  field('Mật khẩu quản trị','password','','password','required autocomplete="current-password"')+actions('Cấp quyền dừng')
+ modal(title,body,async values=>{
+  const item=items.find(row=>row.id===values.container)
+  const action=item.allowed?'revoke':'grant'
+  await api('stop-permissions/'+item.id+'/'+action,{password:values.password})
+  await showStopPermissions(item.id)
+  note((action==='grant'?'Đã cấp quyền dừng cho ':'Đã thu hồi quyền dừng của ')+item.name)
+ })
+ const form=D.querySelector('form')
+ const select=form.elements.container
+ function display(){
+  const item=items.find(row=>row.id===select.value)
+  const source={web:'WebUI',label:'nhãn Docker',default:'mặc định'}
+  form.querySelector('[data-permission-state]').textContent=item.blocked?'ID nằm ngoài danh sách được duyệt trên máy chủ.':
+   (item.allowed?'Được phép dừng':'Chưa được phép dừng')+' · '+source[item.source]+' · ID '+item.id.slice(0,12)
+  const submit=form.querySelector('[type="submit"]')
+  submit.disabled=item.blocked
+  submit.textContent=item.allowed?'Thu hồi quyền dừng':'Cấp quyền dừng'
+  form.elements.password.value=''
+ }
+ select.onchange=display
+ display()
+}
+
 function sourceEditor(job,inventory){
  const groups=[
   ['volume','Volumes','layers'],['container','Container','server'],
@@ -49,7 +83,7 @@ function sourceEditor(job,inventory){
   field('Tên Docker volume độc lập · phân cách bằng dấu phẩy','vol')+
   field('Tệp Compose trong SOURCE_ROOT (tùy chọn)','compose_file',job.sources.find(s=>s.kind==='compose')?.ref||'')+
   '<label><input type="checkbox" name="stop" '+(stopped?'checked ':'')+(!inventory.controller&&!stopped?'disabled':'')+'>Dừng container đã chọn khi đóng gói</label>'+
-  '<small>'+(inventory.controller?'Chỉ áp dụng với container đã cấp phép. Tách riêng tác vụ dump.':'Chưa bật controller. Container sẽ tiếp tục chạy khi sao lưu.')+'</small></details>'
+  '<small>'+(inventory.controller?'Cấp quyền ở Quản trị → Quyền dừng container. Tách riêng tác vụ dump.':'Chưa bật controller. Container sẽ tiếp tục chạy khi sao lưu.')+'</small></details>'
  let group=lists.volume.length?'volume':'folders',current=null,rows=[],version=0
  function mount(form){
   const picker=form.querySelector('.source-picker')

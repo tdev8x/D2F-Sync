@@ -34,6 +34,8 @@ def validate(j):
     need(type(j['transfers'])==int and 1<=j['transfers']<=32 and type(j['limit'])==int and 0<=j['limit']<=1000000,'Giới hạn truyền không hợp lệ.')
     need(not j.get('time') or re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',j['time']),'Giờ chạy không hợp lệ.')
     engine.srcs(j)
+    stops=[s['ref'] for s in j['sources'] if s.get('consistency')=='stop']
+    if stops:engine.control.req('check-stop',{'ids':stops})
     pol=j.get('retention',{})
     need(isinstance(pol,dict) and all(type(pol.get(k,False))==bool for k in ('local','cloud')),'Chính sách không hợp lệ.')
     need(all(type(pol.get(k,1))==int and 0<=pol.get(k,1)<=500 for k in ('keep_last','keep_weekly','keep_monthly','min_verified','max_delete')),'Giá trị chính sách không hợp lệ.')
@@ -97,6 +99,12 @@ def call(action,d):
         except BaseException:current=None;gate.release();raise
         return row
     if action=='catalog':return engine.catalog()
+    if action in ('permissions','set-permission'):
+        connected=Path(engine.control.SOCK).is_socket()
+        if action=='permissions':
+            return {'connected':connected,'items':engine.control.req(action,{}) if connected else []}
+        need(connected,'Chưa bật Controller.')
+        return engine.control.req(action,d)
     if action=='sources':
         try:items,error=engine.catalog(),''
         except Problem as exc:items,error=[],str(exc)

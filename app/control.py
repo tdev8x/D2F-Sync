@@ -14,17 +14,68 @@ def docker(method,path,body=None):
         need(r.status in (200,201,204,304),'Docker từ chối thao tác '+str(r.status))
         return json.loads(raw) if raw else None
     finally:h.close()
-def get(cid):
-    need(re.fullmatch('[0-9a-f]{64}',cid),'Container ID không hợp lệ.')
-    c=docker('GET','/containers/'+cid+'/json');labels=c['Config'].get('Labels') or {}
-    need(labels.get('backup.v2.allow-stop')=='true' and labels.get('backup.internal')!='true','Container chưa có nhãn backup.v2.allow-stop=true.')
-    return c
+def inspect_container(cid):
+    need(isinstance(cid,str) and re.fullmatch('[0-9a-f]{64}',cid),'Container ID không hợp lệ.')
+    return docker('GET','/containers/'+cid+'/json')
+
+def internal(labels):
+    project=os.environ.get('INTERNAL_PROJECT')
+    return labels.get('backup.internal')=='true' or bool(project and labels.get('com.docker.compose.project')==project)
+
+def read_policy():
+    path=STATE.parent/'web-permissions.json'
+    overrides=json.loads(path.read_text()) if path.exists() else {}
+    path=STATE.parent/'approved.json'
+    approved=None
+    if path.exists():
+        approved=json.loads(path.read_text())
+        need(isinstance(approved,list),'Danh sách ID được duyệt không hợp lệ.')
+    need(isinstance(overrides,dict) and all(type(v) is bool for v in overrides.values()),'Tệp quyền WebUI không hợp lệ.')
+    return overrides,approved
+
+def permission(cid,labels,overrides,approved):
+    blocked=approved is not None and cid not in approved
+    labeled=labels.get('backup.v2.allow-stop')=='true'
+    return dict(allowed=not blocked and overrides.get(cid,labeled),blocked=blocked,
+                source='web' if cid in overrides else 'label' if labeled else 'default')
+
+def permitted_targets(ids):
+    overrides,approved=read_policy()
+    targets={}
+    for cid in ids:
+        item=inspect_container(cid)
+        labels=item['Config'].get('Labels') or {}
+        need(not internal(labels) and permission(cid,labels,overrides,approved)['allowed'],
+             'Container '+item['Name'].lstrip('/')+' chưa được cấp quyền dừng. Kiểm tra Quản trị → Quyền dừng container.')
+        targets[cid]=item
+    return targets
+
+def list_permissions():
+    overrides,approved=read_policy()
+    items=[]
+    for item in docker('GET','/containers/json?all=1'):
+        labels=item.get('Labels') or {}
+        if internal(labels):continue
+        cid=item['Id']
+        items.append(dict(id=cid,name=item['Names'][0].lstrip('/'),**permission(cid,labels,overrides,approved)))
+    return sorted(items,key=lambda item:item['name'])
+
+def set_permission(cid,allow):
+    need(type(allow) is bool,'Giá trị quyền không hợp lệ.')
+    item=inspect_container(cid)
+    labels=item['Config'].get('Labels') or {}
+    need(not internal(labels),'Container nội bộ của D2F-Sync.')
+    overrides,approved=read_policy()
+    need(not allow or approved is None or cid in approved,'ID nằm ngoài danh sách được duyệt trên máy chủ.')
+    overrides[cid]=allow
+    atom(STATE.parent/'web-permissions.json',dump(overrides))
+    return permission(cid,labels,overrides,approved)
 def release():
     if not STATE.exists():return
     rec=json.loads(STATE.read_text());pending=[]
     for cid in reversed(rec['restart']):
         try:
-            c=get(cid)
+            c=inspect_container(cid)
             if not c['State']['Running']:docker('POST','/containers/'+cid+'/start')
         except Exception:pending.append(cid)
     if pending:
@@ -33,6 +84,11 @@ def release():
 def ctl(action,d):
     with lock:
         if action=='health':return {'ready':True}
+        if action=='permissions':return list_permissions()
+        if action=='set-permission':return set_permission(d['id'],d['allow'])
+        if action=='check-stop':
+            permitted_targets(d['ids'])
+            return True
         rid=ident(d['id'])
         if action=='provision':
             need(re.fullmatch('[0-9a-f]{32}',rid),'ID phục hồi không hợp lệ.')
@@ -69,11 +125,7 @@ def ctl(action,d):
         if action=='pause':
             need(not STATE.exists(),'Controller đang giữ một phiên.',409)
             ids=set(d['ids']);need(0<len(ids)<=64,'Danh sách container không hợp lệ.')
-            policy=STATE.parent/'approved.json'
-            if policy.exists():
-                approved=json.loads(policy.read_text())
-                need(isinstance(approved,list) and ids.issubset(approved),'Container ngoài danh sách ID đã duyệt.')
-            targets={cid:get(cid) for cid in ids}
+            targets=permitted_targets(ids)
             def roots(c):return [Path(m['Source']) for m in c.get('Mounts',[]) if m.get('Source') and m.get('Type') in ('volume','bind')]
             paths={p for c in targets.values() for p in roots(c)}
             for c in docker('GET','/containers/json'):
@@ -114,7 +166,7 @@ class H(socketserver.StreamRequestHandler):
 def req(act,d):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(180);s.connect(SOCK);s.sendall(dump({'action':act,'data':d}).encode()+b'\n')
-        r=json.loads(s.makefile('rb').readline(16384));need('ok' in r,r.get('error','Lỗi controller.'));return r['ok']
+        r=json.loads(s.makefile('rb').readline(8*1024*1024));need('ok' in r,r.get('error','Lỗi controller.'));return r['ok']
 @contextlib.contextmanager
 def paused(ids,rid):
     if not ids:yield lambda:None;return

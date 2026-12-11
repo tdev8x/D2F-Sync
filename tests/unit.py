@@ -4,6 +4,33 @@ sys.path.insert(0,'/app')
 import db, engine, migrate, remotes
 from common import *
 class Regression(unittest.TestCase):
+    def test_stop_permissions_and_release_after_revoke(self):
+        import control
+        from unittest.mock import patch
+        cid='a'*64
+        labels={'backup.v2.allow-stop':'true'}
+        container={'Config':{'Labels':labels},'State':{'Running':False},'Name':'/sample'}
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            with patch.object(control,'STATE',root/'paused.json'), patch.object(control,'inspect_container',return_value=container), patch.object(control,'docker') as docker:
+                self.assertIn(cid,control.permitted_targets([cid]))
+                control.set_permission(cid,False)
+                with self.assertRaises(Problem):control.permitted_targets([cid])
+                atom(control.STATE,dump({'restart':[cid]}))
+                control.release()
+                docker.assert_called_once_with('POST','/containers/'+cid+'/start')
+                self.assertFalse(control.STATE.exists())
+                atom(root/'approved.json','[]')
+                with self.assertRaises(Problem):control.set_permission(cid,True)
+                atom(root/'approved.json',dump([cid]))
+                labels.clear()
+                control.set_permission(cid,True)
+                self.assertIn(cid,control.permitted_targets([cid]))
+                atom(root/'approved.json','[]')
+                with self.assertRaises(Problem):control.permitted_targets([cid])
+                labels['backup.internal']='true'
+                with self.assertRaises(Problem):control.set_permission(cid,False)
+
     def test_dashboard_totals_respect_grants_and_history_window(self):
         import sqlite3, time, web
         from unittest.mock import patch

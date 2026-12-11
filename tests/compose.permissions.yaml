@@ -1,0 +1,25 @@
+services:
+  web:
+    ports: !override ["127.0.0.1::8788"]
+  controller:
+    volumes: !override
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - control-rpc:/control
+      - journal-test:/control-state
+      - restore-test:/verified-exports:ro
+  catalog:
+    environment:
+      FIXTURE_ID: ${FIXTURE_ID:?}
+    command:
+      - python3
+      - -c
+      - |
+        import os,time
+        from common import atom,dump
+        rows=[dict(id=os.environ['FIXTURE_ID'],name='app-fixture',state='running',image='fixture',
+                   mounts=[dict(Type='bind',Source='/srv',Destination='/data')])]
+        while True:
+            atom('/catalog/list.json',dump(dict(time=time.time(),items=rows)))
+            time.sleep(3)
+volumes:
+  journal-test:

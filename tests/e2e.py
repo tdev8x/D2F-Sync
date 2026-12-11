@@ -188,6 +188,8 @@ api('auth/logout',{})
 csrf=api('auth/login',{'name':'reader','password':pw})['csrf']
 api('runs');api('remotes',status=403);api('jobs/'+jid+'/runs',{},403)
 api('catalog/sources',status=403)
+api('stop-permissions',status=403)
+api('stop-permissions/'+cid+'/grant',{'password':pw},403)
 api('paths/size',dict(kind='volume',ref='sample'),403)
 api('paths/mkdir',dict(kind='backups',folder='forbidden'),403)
 print('PASS setup, sessions, roles, CSRF, local Rclone probe, encrypted remote recovery, queue, idempotency, Docker mount fixture, SHA-256, cloud readback, scan, restore, corrupt archive, incomplete publication')

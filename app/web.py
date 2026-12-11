@@ -256,6 +256,11 @@ class API(http.server.BaseHTTPRequestHandler):
                 admin();result=rpc({'catalog/containers':'catalog','providers':'types','remotes':'remotes'}[route])
             elif route=='paths/browse' and verb=='POST':admin();result=rpc('browse',d)
             elif route=='catalog/sources' and verb=='GET':admin();result=rpc('sources')
+            elif route=='stop-permissions' and verb=='GET':
+                admin();result=rpc('permissions')
+            elif len(parts)==3 and parts[0]=='stop-permissions' and parts[2] in ('grant','revoke') and verb=='POST':
+                reconfirm()
+                result=rpc('set-permission',{'id':parts[1],'allow':parts[2]=='grant'})
             elif route=='paths/size' and verb=='POST':admin();result=rpc('size',d)
             elif route=='paths/mkdir' and verb=='POST':admin();result=rpc('mkdir',d)
             elif route=='catalog/databases' and verb=='GET':admin();result=rpc('databases')

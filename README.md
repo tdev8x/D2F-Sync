@@ -124,7 +124,7 @@ Mỗi bản nằm ở `<thư mục>/rclone-backup/v2/<host>/jobs/<job>/runs/<run
 <details>
 <summary><strong>Docker volume và diễn tập ứng dụng</strong></summary>
 
-Bật controller khi cần dừng container có nhãn `backup.v2.allow-stop=true` hoặc tạo volume đích mới. Có thể bổ sung `runtime/control/approved.json` chứa mảng ID container đầy đủ được phép dừng. Controller có quyền gọi Docker Engine.
+Bật Controller khi cần dừng container trong lúc đóng gói hoặc tạo volume đích mới. Trong **Quản trị → Quyền dừng container**, chọn container, nhập mật khẩu quản trị và bấm **Cấp quyền dừng** hoặc **Thu hồi quyền dừng**. Sau đó chọn nguồn loại **Container** và bật **Dừng container đã chọn khi đóng gói** trong tác vụ. Controller lưu quyết định theo ID đầy đủ trong `runtime/control/web-permissions.json`. Container được tạo lại có ID mới và cần xét quyền lại. Quyết định trên WebUI được ưu tiên so với nhãn `backup.v2.allow-stop=true`. Nếu có `runtime/control/approved.json`, ID phải nằm trong danh sách này. Khi thu hồi quyền giữa phiên, Controller vẫn khởi động lại container mà phiên đã dừng.
 
 ```bash
 sudo docker compose -f compose.yaml -f compose.controller.yaml up -d --pull never
