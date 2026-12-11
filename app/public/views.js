@@ -26,7 +26,7 @@ function visiblePage(id){
 const roleNames={admin:'Quản trị viên',operator:'Vận hành',viewer:'Chỉ xem'}
 const statesVi={succeeded:'Thành công',failed:'Thất bại',partial:'Một phần',recovery_required:'Cần đối soát',running:'Đang chạy',queued:'Đang chờ',interrupted:'Gián đoạn',cancel_requested:'Đang hủy',cancelled:'Đã hủy',legacy:'Phiên V1'}
 const kinds={backup:'Sao lưu',restore:'Khôi phục',maintenance:'Bảo trì kho',legacy:'Phiên V1'}
-const sourceKinds={volume:'Volume',directory:'Thư mục',database:'Database',container:'Container',container_name:'Container',compose:'Compose'}
+const sourceKinds={volume:'Volume',directory:'Thư mục',project:'Dự án',database:'Database',container:'Container',container_name:'Container',compose:'Compose'}
 function stateClass(s){return s==='succeeded'?'good':['failed','partial','recovery_required','interrupted'].includes(s)?'bad':['running','queued','cancel_requested'].includes(s)?'busy':'neutral'}
 function badge(s){return '<span class="status '+stateClass(s)+'"><i></i>'+esc(statesVi[s]||s)+'</span>'}
 function dateTime(v){return new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short'}).format(new Date(v*1000))}

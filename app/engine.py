@@ -1,6 +1,7 @@
 import control, dbtools, dbrestore, restore_target, archive_crypto, compose_recovery, platform, subprocess
 import base64
 import archive_io
+import source_paths
 import maintenance
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,Ed25519PublicKey
 import collections, datetime, json, os, shutil, stat, tarfile, tempfile, time, uuid
@@ -31,17 +32,19 @@ def srcs(job):
             desc=compose_recovery.definition(child('/sources',rel(ref,False)))
             rows.append((None,dict(s,services=desc)))
         elif k=='directory':add('/sources',rel(ref),s)
-        elif k=='volume':add('/volumes',ident(ref)+'/_data',s)
+        elif k=='project':
+            root,sub=source_paths.project(ref)
+            add(root,sub,s)
+        elif k=='volume':add('/volumes',source_paths.volume(ref)+'/_data',s)
         elif k in ('container','container_name'):
             c=next((c for c in catalog() if c['id' if k=='container' else 'name']==ref),None)
             need(c and c['mounts'],'Container không còn tồn tại hoặc không có mount.')
             for m in c['mounts']:
                 meta=dict(s,container=c['name'],service=c.get('service',''),image=c['image'],image_digest=c.get('image_digest',''),mount=m['Destination'])
-                if m['Type']=='volume':add('/volumes',ident(m['Name'])+'/_data',dict(meta,volume=m['Name']))
+                if m['Type']=='volume':add('/volumes',source_paths.volume(m['Name'])+'/_data',dict(meta,volume=m['Name']))
                 elif m['Type']=='bind':
-                    try:r=str(Path(m['Source']).relative_to(os.environ['SOURCE_ROOT']))
-                    except ValueError:raise Problem('Bind mount nằm ngoài SOURCE_ROOT.')
-                    add('/sources','' if r=='.' else rel(r),meta)
+                    root,sub=source_paths.bind(m['Source'])
+                    add(root,sub,meta)
                 else:raise Problem('Loại mount chưa được hỗ trợ.')
         else:raise Problem('Loại nguồn chưa hỗ trợ.')
     need(rows,'Chọn ít nhất một nguồn.')

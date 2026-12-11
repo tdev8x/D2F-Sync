@@ -968,7 +968,90 @@ dialog h3 {
 }
 
 dialog.job-editor {
-  width:min(700px,94vw);
+  width:min(820px,95vw);
+}
+
+.source-picker {
+  --tint:#eff5ff;
+  margin-top:18px;
+}
+.pick-head,.pick-nav,.pick-chips,.dest-new,.pick-row,.pick-search {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.pick-head {justify-content:space-between;margin-bottom:10px}
+.pick-head span,.pick-groups b {
+  padding:2px 8px;
+  font-size:12px;
+  border-radius:20px;
+  background:#edf2f8;
+  color:var(--muted);
+}
+.pick-groups {display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.pick-groups button {min-height:45px;gap:6px;padding:6px;font-size:13px}
+.pick-groups [aria-pressed=true] {border-color:#80a9f9;color:#154ab2;background:var(--tint)}
+.pick-groups [aria-pressed=true] b {background:var(--blue);color:white}
+.pick-search {position:relative;margin-top:12px}
+.pick-search .icon {position:absolute;left:12px;color:var(--muted)}
+.pick-search input {padding-left:38px}
+.pick-nav {margin:9px 0;flex-wrap:wrap}
+.pick-nav code {flex:1;min-width:90px}
+.pick-nav label {margin:0}
+.pick-list {
+  max-height:min(34dvh,315px);
+  overflow:auto;
+  border:1px solid var(--line);
+  border-radius:10px;
+  overscroll-behavior:contain;
+}
+.pick-row {padding:9px 12px}
+.pick-row+.pick-row,.dest-row+.dest-row {border-top:1px solid var(--line)}
+.pick-row:hover,.dest-row:hover {background:#f8faff}
+.pick-row:has(:checked) {background:var(--tint);box-shadow:inset 3px 0 var(--blue)}
+.pick-row label {flex:1;min-width:0;margin:0;display:flex;align-items:center;cursor:pointer;gap:4px}
+.pick-row input {flex:none}
+.pick-row span,.dest-row span,.pick-chips button {overflow-wrap:anywhere;min-width:0}
+.pick-row small {font-size:12px;font-weight:400}
+.pick-row em {
+  color:#51617b;
+  background:#eef2f6;
+  border-radius:6px;
+  padding:2px 6px;
+  line-height:1.8;
+  font-style:normal;
+  font-size:11px;
+  margin-left:6px;
+  display:inline-block;
+}
+.pick-row .live {background:#dcf6eb;color:#156549}
+.pick-row .db-alert {background:#fff0d6;color:#804900}
+.pick-row .pick-error,.destination [role=alert] {color:#a53c24}
+.pick-row button,.pick-nav button,.pick-chips button {
+  padding:5px 8px;
+  min-height:30px;
+  font-size:12px;
+  gap:2px;
+  color:#234f98;
+}
+.pick-row .icon {width:15px;height:15px}
+.pick-chips {flex-wrap:wrap;gap:5px}
+.pick-chips:not(:empty) {margin-top:10px}
+.pick-chips button {background:var(--tint);max-width:100%;border-color:#c5dafa}
+.pick-empty {text-align:center;color:var(--muted);font-size:13px;padding:16px}
+.dest-row {border:none;border-radius:0;width:100%;justify-content:start;padding:10px 12px}
+.dest-row span {flex:1;text-align:left}
+.dest-new {margin:15px 0 5px}
+.dest-new input {min-width:0;flex:1}
+.destination .actions {margin-top:18px;justify-content:end}
+.destination[aria-busy] {opacity:.8;pointer-events:none}
+@media(max-width:690px){
+  .pick-groups {grid-template-columns:repeat(2,1fr)}
+  .pick-row {flex-wrap:wrap;gap:5px;padding:10px}
+  .pick-row label {flex-basis:100%}
+  .pick-row button:first-of-type {margin-left:28px}
+  .pick-row button,.pick-nav button {min-height:34px}
+  .pick-groups button {min-height:38px}
 }
 
 dialog:has(.health-report,.audit-list,.audit-search) {
@@ -1474,7 +1557,9 @@ body[data-view=signin] main {
   dialog {
     padding-inline:15px;
   }
-  .dialog-head {
+  dialog .dialog-head {
+    margin-inline:-15px;
+    padding-inline:15px;
     gap:6px;
   }
 }

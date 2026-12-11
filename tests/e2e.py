@@ -34,12 +34,30 @@ import sqlite3
 with sqlite3.connect('file:/test-web/'+snap['file']+'?mode=ro&immutable=1',uri=True) as snapshot:
     assert snapshot.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
 api('paths/browse',{'folder':'../','kind':'sources'},status=422)
+demo=Path('/test-project/content')
+demo.mkdir()
+(demo/'hello.txt').write_text('hello')
+Path('/test-project/link').symlink_to('/vault')
+assert api('paths/browse',dict(kind='projects',folder='demo'))==['content']
+for folder in ('other','demo/link','demo/../vault','/etc'):
+    api('paths/browse',dict(kind='projects',folder=folder),422)
+assert api('paths/size',dict(kind='project',ref='demo/content'))==dict(bytes=5,partial=False,unsupported=False)
+assert api('paths/size',dict(kind='project',ref='demo'))['unsupported']
+for kind in ('projects','sources','volumes'):
+    api('paths/mkdir',dict(kind=kind,folder='no-write'),422)
+for folder in ('../etc','.remote-test','test/rclone-backup/run'):
+    api('paths/mkdir',dict(kind='backups',folder=folder),422)
+assert api('paths/mkdir',dict(kind='backups',folder='a/b'))=='a/b'
+assert Path('/test-backups/a/b').is_dir()
 p=Path('/fixture/example');p.mkdir();(p/'xin-chào.txt').write_text('Rclone V2 — kiểm thử\n')
 v=Path('/test-volumes/sample/_data');v.mkdir(parents=True);(v/'vol.txt').write_text('Volume data')
 cid='a'*64
 def catalog_tick():
     snapshot=Path('/catalog/fixture.tmp')
-    snapshot.write_text(json.dumps({'time':time.time(),'items':[{'id':cid,'name':'fixture','service':'app','image':'demo','state':'running','mounts':[{'Type':'volume','Name':'sample','Destination':'/data'}]}]}))
+    snapshot.write_text(json.dumps({'time':time.time(),'items':[
+        {'id':cid,'name':'fixture','service':'app','image':'demo','state':'running','mounts':[{'Type':'volume','Name':'sample','Destination':'/data'}]},
+        {'id':'b'*64,'name':'db','image':'postgres:18','state':'running','mounts':[{'Type':'bind','Source':'/opt/demo/content','Destination':'/data'}]},
+        {'id':'c'*64,'name':'blocked','image':'test','state':'running','mounts':[{'Type':'bind','Source':'/var/run/docker.sock','Destination':'/socket'}]}]}))
     snapshot.replace('/catalog/list.json')
 def refresh_catalog():
     while True:
@@ -49,6 +67,14 @@ catalog_tick()
 threading.Thread(target=refresh_catalog,daemon=True).start()
 Path('/fixture/compose.yaml').write_text('services:\n  app:\n    image: alpine:3.23\n    volumes: ["test:/data"]\n    environment: {API_KEY: ignored-fixture}\n')
 api('remotes',{'name':'disk','type':'local','values':{}})
+inventory=api('catalog/sources')
+assert inventory['volumes'][0]['owners'][0]['name']=='fixture'
+assert inventory['db_paths']==['/opt/demo/content']
+assert inventory['containers'][0]['reason']
+assert api('paths/size',dict(kind='container',ref='b'*64))['bytes']==5
+api('paths/size',dict(kind='container',ref='c'*64),422)
+assert api('paths/mkdir',dict(kind='cloud',remote='disk',folder='new'))=='new'
+assert 'new/' in api('paths/browse',dict(kind='cloud',remote='disk',folder=''))
 api('remotes',{'name':'filenSample','type':'filen','values':{'email':'sample@example.org','api_key':'not-a-real-key','password':pw}})
 assert pw not in json.dumps(api('remotes'))
 res=api('remotes/disk/probe',{'folder':'probe','write':True,'delete':True})
@@ -161,4 +187,7 @@ print('PASS encrypted readback, isolated replacement/rollback copy, verified ret
 api('auth/logout',{})
 csrf=api('auth/login',{'name':'reader','password':pw})['csrf']
 api('runs');api('remotes',status=403);api('jobs/'+jid+'/runs',{},403)
+api('catalog/sources',status=403)
+api('paths/size',dict(kind='volume',ref='sample'),403)
+api('paths/mkdir',dict(kind='backups',folder='forbidden'),403)
 print('PASS setup, sessions, roles, CSRF, local Rclone probe, encrypted remote recovery, queue, idempotency, Docker mount fixture, SHA-256, cloud readback, scan, restore, corrupt archive, incomplete publication')

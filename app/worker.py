@@ -2,6 +2,7 @@ import os, socketserver, threading, time
 from pathlib import Path
 from common import *
 import engine, remotes, retention, restore_target, processes, quarantine
+import source_paths
 
 sock='/rpc/worker.sock'
 states=Path('/vault/runs');states.mkdir(exist_ok=True)
@@ -22,10 +23,12 @@ def validate(j):
     need(isinstance(j.get('name'),str) and 0<len(j['name'])<=80,'Tên tác vụ không hợp lệ.')
     need(isinstance(j.get('sources'),list) and 0<len(j['sources'])<=64,'Cần chọn nguồn.')
     for s in j['sources']:
-        need(s['kind'] in ('directory','volume','container','container_name','database','compose') and s.get('consistency','live') in ('live','prepared','stop','dump'),'Chế độ chưa hỗ trợ.')
+        need(s['kind'] in ('directory','volume','container','container_name','database','compose','project') and s.get('consistency','live') in ('live','prepared','stop','dump'),'Chế độ chưa hỗ trợ.')
         if s.get('consistency')=='stop':
             need(s['kind']=='container' and Path('/control/controller.sock').is_socket(),'Stop cần controller và container ID.')
-        rel(s['ref']) if s['kind'] in ('directory','compose') else ident(s['ref'])
+        if s['kind']=='volume':source_paths.volume(s['ref'])
+        elif s['kind'] in ('directory','compose','project'):rel(s['ref'])
+        else:ident(s['ref'])
     rel(j['folder']);rel(j.get('cloud',''));n=j.get('remote','')
     if n:need(n in remotes.read(),'Không tìm thấy remote.')
     need(type(j['transfers'])==int and 1<=j['transfers']<=32 and type(j['limit'])==int and 0<=j['limit']<=1000000,'Giới hạn truyền không hợp lệ.')
@@ -94,11 +97,28 @@ def call(action,d):
         except BaseException:current=None;gate.release();raise
         return row
     if action=='catalog':return engine.catalog()
+    if action=='sources':
+        try:items,error=engine.catalog(),''
+        except Problem as exc:items,error=[],str(exc)
+        return source_paths.inventory(items,error,engine.dbtools.info())
     if action=='databases':return engine.dbtools.info()
     if action=='restore-profiles':return engine.dbrestore.choices()
     if action=='remotes':return remotes.public()
     if action=='types':return {k:v[0].split() for k,v in remotes.ALLOW.items()}
     with gate:
+        if action=='size':
+            need(d['kind'] in ('container','project','directory','volume'),'Không thể đo nguồn này.')
+            items=engine.srcs({'sources':[{'kind':d['kind'],'ref':d['ref']}]})
+            return source_paths.measure({path for path,_ in items})
+        if action=='mkdir':
+            folder=rel(d['folder'],False)
+            need(all(not s.startswith('.') and s!='rclone-backup' for s in folder.split('/')),'Không tạo trong thư mục ẩn hoặc kho nội bộ.')
+            need(d['kind'] in ('backups','cloud'),'Chỉ tạo thư mục ở nơi lưu.')
+            if d['kind']=='cloud':
+                n=d['remote']
+                with remotes.config(n) as (typ,rc):rc('mkdir',remotes.target(n,typ,folder),timeout=60)
+            else:child('/backups',folder,True)
+            return folder
         if action=='validate':return validate(d)
         if action=='database-profile':return engine.dbtools.save_profile(d)
         if action=='keys-list':return sorted(engine.archive_crypto.keys())
@@ -128,8 +148,12 @@ def call(action,d):
             if kind=='cloud':
                 n=d['remote']
                 with remotes.config(n) as (typ,rc):return rc('lsf',remotes.target(n,typ,folder),'--dirs-only','--max-depth','1').decode().rstrip('\n').splitlines()
-            need(kind in ('sources','backups','volumes'),'Loại đường dẫn không hợp lệ.')
-            return sorted(p.name for p in child('/'+kind,folder).iterdir() if not p.name.startswith('.') and not p.is_symlink() and p.is_dir())
+            need(kind in ('sources','backups','projects','volumes'),'Loại đường dẫn không hợp lệ.')
+            if kind=='volumes' and not folder:return source_paths.volumes()
+            if kind=='volumes':source_paths.volume(folder.split('/')[0])
+            path=child(*source_paths.project(folder)) if kind=='projects' else child('/'+kind,folder)
+            need(path.is_dir(),'Thư mục không còn tồn tại.')
+            return sorted(p.name for p in path.iterdir() if not p.name.startswith('.') and not p.is_symlink() and p.is_dir())
         if action=='scan':return engine.scan(d)
         if action=='retention-preview':return retention.plan(d)
         if action=='quarantine-list':return quarantine.records()

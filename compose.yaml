@@ -36,6 +36,10 @@ services:
     command: [python3, worker.py]
     environment:
       SOURCE_ROOT: ${SOURCE_ROOT:-/srv}
+      VOLUME_ROOT: ${VOLUME_ROOT:-/var/lib/docker/volumes}
+      BACKUP_ROOT: ${BACKUP_ROOT:-/var/backups/rclone-v2}
+      RESTORE_ROOT: ${RESTORE_ROOT:-/var/lib/rclone-restore-v2}
+      INTERNAL_PROJECT: ${COMPOSE_PROJECT_NAME}
     cap_add: [DAC_READ_SEARCH]
     volumes:
       - rpc:/rpc

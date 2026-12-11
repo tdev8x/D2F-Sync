@@ -60,6 +60,37 @@ Trình cài tạo `.env` nếu tệp chưa có. `SOURCE_ROOT` mặc định là 
 </details>
 
 <details>
+<summary><strong>Chọn nguồn Docker và cấp quyền cho thư mục dự án</strong></summary>
+
+Trong **Tác vụ → Tạo tác vụ → Nguồn**, tìm theo tên hoặc đường dẫn và đánh dấu nhiều mục. **Đo dung lượng** cộng kích thước tệp trước khi nén, dừng sau khoảng 2 giây hoặc 50.000 mục. Dấu ≥ cho biết phép đo chưa hoàn tất.
+
+- **Volumes** hiển thị dữ liệu local có thư mục `_data` và tên container đang sử dụng. Chọn volume độc lập nếu container còn gắn Docker socket.
+- **Container** thu tất cả mount hỗ trợ. Dòng bị khóa hiển thị lý do. Sau khi tạo lại container, hãy kiểm tra ID và chọn lại.
+- **Thư mục** cho phép chọn cả gốc hoặc mở từng cấp. Các thư mục ẩn vẫn nằm trong bản sao cả cây. Mã hóa bản sao nếu có tệp cấu hình hoặc khóa. Liên kết tượng trưng và tệp đặc biệt sẽ làm phiên sao lưu bị từ chối.
+- **Database** liệt kê profile nguồn đã cấu hình trong **Quản trị → Profile database**. Cảnh báo dựa trên tên image và trạng thái container, có thể bỏ sót image tùy chỉnh. Dùng dump cho cơ sở dữ liệu đang chạy.
+
+Ở **Nơi lưu**, dùng **Duyệt nơi lưu** hoặc **Duyệt cloud** để chọn đích. **Tạo và chọn** tạo thư mục ngay. Một số dịch vụ cloud chỉ hiện thư mục sau khi có tệp.
+
+Để thêm dự án ngoài `SOURCE_ROOT`, tạo `compose.override.yaml` cạnh `compose.yaml` trên máy triển khai. Ví dụ dưới đây cấp quyền cho đúng một dự án.
+
+```yaml
+services:
+  worker:
+    environment:
+      PROJECT_ROOTS: '{"demo":"/opt/demo"}'
+    volumes:
+      - type: bind
+        source: /opt/demo
+        target: /projects/demo
+        read_only: true
+        bind: {create_host_path: false}
+```
+
+Mỗi khóa trong `PROJECT_ROOTS` cần một mount riêng ở `/projects/<khóa>` với đúng đường dẫn nguồn đã khai báo. Chọn đường dẫn thực, tách biệt với runtime, kho sao lưu, nơi khôi phục, Docker volumes và các gốc khác. Giữ nguyên khóa khi đã có lịch sao lưu. Chỉ cấp quyền cho thư mục cần dùng. Tránh gắn toàn bộ `/` hoặc `/opt`. Kiểm tra bằng `docker compose config --quiet`, sau đó chạy `docker compose up -d --no-deps worker` khi không có phiên đang chạy. Nếu dùng tùy chọn `-f`, thêm cả `-f compose.override.yaml`.
+
+</details>
+
+<details>
 <summary><strong>Tạo bản sao lưu đầu tiên và đặt lịch</strong></summary>
 
 1. Mở **Kết nối → Thêm kết nối**. WebUI cung cấp Filen, S3, WebDAV, SFTP, Local và Crypt. Với Filen, điền email, mật khẩu và API key của tài khoản. Dùng **Kiểm tra quyền** trong một thư mục thử riêng. Các thao tác ghi và xóa chỉ diễn ra khi được chọn. [Tài liệu Filen của Rclone](https://rclone.org/filen/)

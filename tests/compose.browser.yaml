@@ -1,3 +1,22 @@
 services:
   web:
     ports: !override ["127.0.0.1::8788"]
+  catalog:
+    volumes:
+      - project-test:/test-project
+      - volume-test:/test-volumes
+    command:
+      - python3
+      - -c
+      - |
+        import time
+        from pathlib import Path
+        from common import atom, dump
+        for folder in ('/test-volumes/demo_data/_data','/test-volumes/demo_pg/_data','/test-project/config'):
+            Path(folder).mkdir(parents=True,exist_ok=True)
+            Path(folder,'sample.txt').write_text('test')
+        rows=[dict(id=ch*64,name=name,image=image,state='running',mounts=[dict(Type='volume',Name=volume,Destination='/data')])
+              for ch,name,image,volume in [('a','demo-app','demo','demo_data'),('b','demo-db','postgres','demo_pg')]]
+        while True:
+            atom('/catalog/list.json',dump(dict(time=time.time(),items=rows)))
+            time.sleep(5)
