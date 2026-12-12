@@ -155,7 +155,7 @@ class API(http.server.BaseHTTPRequestHandler):
         self.cookie_out=None
         try:
             p=urlsplit(self.path);path=p.path;verb=self.command
-            if verb=='GET' and path in ['/','/ui.js','/sources.js','/views.js','/style.css','/huong-dan.html']:
+            if verb=='GET' and path in ['/','/ui.js','/sources.js','/views.js','/run-log.js','/style.css','/huong-dan.html']:
                 name='index.html' if path=='/' else path[1:]
                 return self.send(200,(Path(__file__).parent/'public'/name).read_bytes(),mimetypes.guess_type(name)[0]+'; charset=utf-8')
             if path=='/health/live':return self.send(200,{'ok':True})

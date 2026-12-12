@@ -77,7 +77,42 @@ try {
   await page.locator('.history-row .status').filter({hasText:'Thành công'}).first().waitFor({timeout:90000})
   await click('Chi tiết')
   await page.getByRole('heading',{name:'Chi tiết phiên'}).waitFor()
+  const log=page.locator('.run-log')
+  await log.getByText('Máy chủ (local)',{exact:true}).waitFor()
+  assert.ok(await log.locator('pre').isHidden())
+  await log.locator('summary').click()
+  await log.locator('pre').filter({hasText:'succeeded'}).waitFor()
   await click('Đóng')
+  const routePattern='**/api/v2/runs/*'
+  const started=Date.now()/1000-65
+  const recorded=[
+    {stage:'start',status:'running',time:started,message:'Chuẩn bị'},
+    {stage:'pack',status:'running',time:started+2,message:'Đóng gói 1/5'}
+  ]
+  const response=await page.request.get(process.env.TEST_URL+'api/v2/jobs')
+  const [job]=await response.json()
+  await page.route(routePattern,route=>route.fulfill({json:{kind:'backup',job:job.id,created:started,state:recorded.at(-1).status,detail:recorded.at(-1)}}))
+  await page.route('**/api/v2/runs/*/events?*',route=>{
+    const after=Number(new URL(route.request().url()).searchParams.get('after'))
+    return route.fulfill({json:recorded.map((body,i)=>({seq:i+1,at:body.time,body:JSON.stringify(body)})).slice(after)})
+  })
+  await click('Chi tiết')
+  await log.locator('.run-step').getByText('Đang đóng gói nguồn 1 trong 5').waitFor()
+  assert.equal(await log.locator('.run-meter i').count(),5)
+  await snap('run-progress')
+  await page.setViewportSize({width:390,height:844})
+  await snap('run-progress-mobile')
+  assert.ok(await page.locator('#dialog').evaluate(d=>d.scrollWidth<=d.clientWidth))
+  recorded.push({stage:'upload',status:'running',time:Date.now()/1000,message:'data-1.tar.gz'})
+  await log.locator('.run-step').getByText('data-1.tar.gz').waitFor()
+  recorded.push({stage:'upload',status:'partial',time:Date.now()/1000,message:'Lỗi thử nghiệm <b>cloud</b>'})
+  await log.locator('.run-step').getByText('Lỗi thử nghiệm <b>cloud</b>').waitFor()
+  assert.equal(await log.locator('.run-events li').count(),4)
+  assert.equal(await log.locator('.run-live').count(),0)
+  await click('Đóng')
+  await page.unroute(routePattern)
+  await page.unroute('**/api/v2/runs/*/events?*')
+  await page.setViewportSize({width:1080,height:800})
   await click('Tác vụ')
   await page.locator('.recent-row').first().waitFor()
   await snap('jobs-desktop')
@@ -137,6 +172,9 @@ try {
   await click('Áp dụng kế hoạch')
   const restored=page.locator('.history-row').filter({has:page.getByRole('heading',{name:'Khôi phục',exact:true})})
   await restored.getByText('Thành công',{exact:true}).waitFor({timeout:90000})
+  await restored.getByRole('button',{name:'Chi tiết'}).click()
+  await log.getByText('Dữ liệu đã khôi phục').waitFor()
+  await click('Đóng')
   assert.deepEqual(errors,[])
   console.log('PASS desktop/mobile login, job, schedule, backup, WebDAV form, diagnostics, scan and restore')
 } finally {

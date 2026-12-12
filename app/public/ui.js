@@ -126,14 +126,7 @@ async function act(a,id){
  if(a==='remote')await remote(id)
  if(a==='run'){await api('jobs/'+id+'/runs',{});await goTo('history')}
  if(['cancel','retry'].includes(a)){await api('runs/'+id+'/'+a,{});await refresh()}
- if(a==='details'){
-  const [run,copies,events]=await Promise.all(['','/copies','/events'].map(s=>api('runs/'+id+s)))
-  const rows=copies.map(c=>'<li><b>'+esc(c.target)+'</b><code>'+esc(c.path)+'</code></li>').join('')
-  const body='<div class="detail-top">'+badge(run.state)+'<strong>'+esc(runTitle(run))+'</strong><small>'+dateTime(run.created)+'</small></div>'+
-   '<p>'+esc(run.detail.message||'')+'</p>'+(rows?'<h3>Bản sao tại từng đích</h3><ul class="copy-list">'+rows+'</ul>':'')+
-   '<details><summary>Thông tin kỹ thuật và sự kiện ('+events.length+')</summary>'+pretty(run)+pretty(events)+'</details>'
-  modal('Chi tiết phiên',body,()=>{})
- }
+ if(a==='details')return showRunLog(id)
  if(a==='remove'&&confirm('Xóa tác vụ? Các bản sao vẫn được giữ.')){await api('jobs/'+id,{},'DELETE');D.close();await refresh()}
  if(a==='choose')return chooseDestination(id)
  if(a==='probe')modal('Kiểm tra '+id,field('Thư mục từ xa','folder')+'<label><input type="checkbox" name="write">Thử ghi và đọc lại tệp mẫu</label><label><input type="checkbox" name="delete">Xóa đúng tệp thử sau khi đọc</label>'+actions('Kiểm tra')+'<div id="out"></div>',async b=>{$('#out').innerHTML=pretty(await api('remotes/'+id+'/probe',{folder:b.folder,write:!!b.write,delete:!!b.delete}))})
