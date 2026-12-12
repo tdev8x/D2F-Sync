@@ -4,14 +4,15 @@
 
 ## Windows x64
 
-Dùng máy dựng Windows x64 với Python 3.12 có Tcl/Tk. Chạy PowerShell tại thư mục dự án. Các bước dưới đây tạo tệp độc lập, không có cửa sổ dòng lệnh.
+Dùng máy dựng Windows x64 với Python 3.12 có Tcl/Tk. Để dựng đúng phiên bản, tải **Source code (zip)** tại [D2F Decrypt v1.0.0](https://github.com/tdev8x/D2F-Sync/releases/tag/decrypt-v1.0.0), giải nén và mở PowerShell ở thư mục chứa README.md. Có thể đọc [mã ứng dụng](../app/d2f_decrypt.py) và [tập lệnh đóng gói](../tools/build-decrypt.ps1) trước khi chạy.
 
 ```powershell
-py -3.12 -m venv .test\decrypt
-.test\decrypt\Scripts\python.exe -m pip install pyinstaller==6.22.3 cryptography==51.0.1
-.test\decrypt\Scripts\python.exe -m PyInstaller --onefile --windowed --name D2F-Decrypt --specpath .test --workpath .test\build --distpath dist app\d2f_decrypt.py
-Get-FileHash dist\D2F-Decrypt.exe
+.\tools\build-decrypt.ps1
 ```
+
+Nếu máy không có trình khởi chạy `py`, truyền đường dẫn Python 3.12 x64 bằng `-PythonExe`. Tập lệnh tạo môi trường riêng trong `.test`, tải PyInstaller 6.22.3 và cryptography 51.0.1, tạo `dist\D2F-Decrypt.exe`, đối chiếu mã ứng dụng nhúng với mã nguồn rồi in SHA-256. Phép đối chiếu này chỉ kiểm tra phần mã ứng dụng chính. Phiên bản Python, thư viện phụ và môi trường dựng có thể làm mã băm của tệp tự dựng khác bản phát hành.
+
+Để kiểm tra tệp tải về từ GitHub, chạy `Get-FileHash .\D2F-Decrypt.exe -Algorithm SHA256` trong thư mục tải về và đối chiếu với dòng cùng tên trong `SHA256SUMS`. Bản v1.0.0 chưa ký số Windows.
 
 ## Linux desktop x64 và ARM64
 

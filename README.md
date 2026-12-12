@@ -6,6 +6,8 @@
 
 Sao lưu và khôi phục dữ liệu Docker trên Ubuntu qua WebUI tiếng Việt. Hỗ trợ Filen, S3, WebDAV, SFTP, Local và Crypt qua Rclone.
 
+**Giải mã ngoại tuyến** · [Tải D2F Decrypt cho Windows và Linux](https://github.com/tdev8x/D2F-Sync/releases/tag/decrypt-v1.0.0) · [Mã nguồn](app/d2f_decrypt.py) · [Tự tạo tệp .exe](docs/decrypt.md#windows-x64)
+
 <p align="center">
   <img src="docs/images/tong-quan.png" width="960" alt="Tổng quan các tác vụ, lịch chạy và kết quả sao lưu trong bảy ngày với dữ liệu mẫu">
 </p>
