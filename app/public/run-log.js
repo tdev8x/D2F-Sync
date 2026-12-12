@@ -5,6 +5,7 @@ const runStages={
  local:['Đã lưu bản sao trên máy chủ','server'],
  upload:['Tải bản sao lên đám mây','storage'],
  verify:['Đọc lại bản sao để kiểm tra','shield'],
+ verify7z:['Kiểm tra tệp 7-Zip trên máy chủ','shield'],
  restore:['Kiểm tra và giải nén dữ liệu','restore'],
  switch:['Đưa dữ liệu vào thư mục khôi phục','jobs'],
  volume:['Tạo Docker volume mới','layers'],

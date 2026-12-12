@@ -39,7 +39,7 @@ Tệp [gateway/package.json](gateway/package.json) chọn thẻ `latest`. Phiên
 
 ## Thành phần môi trường chạy
 
-Image chính dựa trên Alpine Linux và cài các gói Python, cryptography, PyYAML, chứng chỉ CA, dữ liệu múi giờ, công cụ khách PostgreSQL, MariaDB và Redis. Image gateway dùng Node.js trên Alpine Linux. Danh sách gói và phiên bản phụ thuộc vào bản dựng.
+Image chính dựa trên Alpine Linux và cài các gói Python, cryptography, PyYAML, 7zip, chứng chỉ CA, dữ liệu múi giờ, công cụ khách PostgreSQL, MariaDB và Redis. Image gateway dùng Node.js trên Alpine Linux. Danh sách gói và phiên bản phụ thuộc vào bản dựng. Xem [giấy phép 7-Zip](https://www.7-zip.org/license.txt) và [mã nguồn 7-Zip](https://www.7-zip.org/download.html).
 
 Để kiểm tra các gói trong một bản phát hành, dùng `apk info -v` và `apk info --license TÊN_GÓI` trong container tương ứng. Trong gateway, dùng `npm ls --all` tại `/app` để xác định cây phụ thuộc. Khi phân phối lại image, hãy giữ các thông báo bản quyền và cung cấp giấy phép, mã nguồn tương ứng theo yêu cầu của từng thành phần.
 

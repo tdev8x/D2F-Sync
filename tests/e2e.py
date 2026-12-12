@@ -128,6 +128,21 @@ eqstate(extract(encrypted_ref,'decrypted'),'succeeded')
 assert not list(Path('/test-backups/.remote-test/disk/cipher').rglob('manifest.json'))
 replaced=extract(encrypted_ref,'decrypted','replace');eqstate(replaced,'succeeded')
 assert (Path('/test-restore')/replaced['detail']['result']['rollback']/'data-1/xin-chào.txt').is_file()
+api('keys/7z',{'passphrase':'short'},422)
+seven_password='Mật-khẩu-test-zip-2026'
+seven_key=api('keys/7z',{'passphrase':seven_password})['key_id']
+assert seven_key in api('keys/7z')
+zip_job=api('jobs',{**job,'name':'Test 7-Zip','cloud':'Docker@demo/n8n','archive_key':seven_key})['id']
+assert seven_password not in json.dumps(api('jobs'),ensure_ascii=False)
+zip_run=waitrun(api('jobs/'+zip_job+'/runs',{},202)['id'])
+eqstate(zip_run,'succeeded')
+zip_info=api('repositories/scan',{'remote':'disk','folder':'Docker@demo/n8n'})[0]
+assert zip_info['job_name']=='Test 7-Zip' and zip_info['encryption']=='7z-aes256'
+assert zip_info['formats']==['7z'] and zip_info['bytes']>0 and zip_info['captured_at']
+assert (Path('/test-backups')/zip_run['detail']['local']/'data-1.7z').is_file()
+eqstate(extract(dict(remote='disk',folder=zip_info['folder']),'from-seven'),'succeeded')
+assert Path('/test-restore/from-seven/data-1/xin-chào.txt').read_bytes()==(p/'xin-chào.txt').read_bytes()
+print('PASS password 7z upload, friendly scan, remote restore')
 j3=api('jobs',{**job,'name':'retention','remote':'disk','sources':[{'kind':'directory','ref':'example'}]})['id']
 ok=[]
 for i in range(3):
@@ -188,6 +203,8 @@ api('auth/logout',{})
 csrf=api('auth/login',{'name':'reader','password':pw})['csrf']
 api('runs');api('remotes',status=403);api('jobs/'+jid+'/runs',{},403)
 api('catalog/sources',status=403)
+api('keys/7z',status=403)
+api('keys/7z',{'passphrase':seven_password},403)
 api('stop-permissions',status=403)
 api('stop-permissions/'+cid+'/grant',{'password':pw},403)
 api('paths/size',dict(kind='volume',ref='sample'),403)

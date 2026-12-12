@@ -876,6 +876,39 @@ textarea {
   margin-top:18px;
 }
 
+.backup-card,.decrypt-tool {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:18px 20px;
+  gap:18px;
+}
+.backup-card+.backup-card {border-top:1px solid var(--line)}
+.backup-card button,.download-tool {flex:none}
+.backup-info,.decrypt-tool>div {min-width:0;overflow-wrap:anywhere}
+.backup-name,.backup-facts,.backup-facts span,.download-tool {
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.backup-name,.backup-facts {flex-wrap:wrap;gap:7px 14px}
+.backup-name h3 {margin:0;font-size:17px}
+.backup-name .icon,.backup-facts .icon {width:15px;height:15px}
+.backup-facts {margin:9px 0;color:var(--muted);font-size:13px}
+.backup-info summary,.decrypt-tool a {font-size:13px;color:var(--blue);font-weight:600}
+.backup-info code {display:block;margin:8px 0;padding:9px 12px;background:var(--canvas);border-radius:8px}
+.decrypt-tool {margin-top:18px}
+.decrypt-tool p {margin:6px 0;color:var(--muted);font-size:13px}
+.decrypt-tool small {margin-bottom:7px}
+.download-tool {padding:9px 13px;border:1px solid #bfd1ec;border-radius:8px;text-decoration:none}
+.download-tool:hover {background:#f1f6ff}
+[data-seven] {padding:12px 14px;background:#f3f7fd;border-radius:10px}
+@media(max-width:650px){
+  .backup-card,.decrypt-tool {flex-direction:column;align-items:stretch;padding:15px;gap:12px}
+  .download-tool {justify-content:center}
+  .backup-facts span {min-width:0}
+}
+
 form label {
   display:block;
   font-size:13px;

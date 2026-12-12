@@ -155,10 +155,12 @@ class API(http.server.BaseHTTPRequestHandler):
         self.cookie_out=None
         try:
             p=urlsplit(self.path);path=p.path;verb=self.command
-            if verb=='GET' and path in ['/','/ui.js','/sources.js','/views.js','/run-log.js','/style.css','/huong-dan.html']:
+            if verb=='GET' and path in ['/','/ui.js','/sources.js','/views.js','/run-log.js','/archives.js','/style.css','/huong-dan.html']:
                 name='index.html' if path=='/' else path[1:]
                 return self.send(200,(Path(__file__).parent/'public'/name).read_bytes(),mimetypes.guess_type(name)[0]+'; charset=utf-8')
             if path=='/health/live':return self.send(200,{'ok':True})
+            if verb=='GET' and path=='/d2f_decrypt.py':
+                return self.send(200,Path(__file__).with_name('d2f_decrypt.py').read_bytes(),'application/octet-stream')
             if path=='/health/ready':db.rows('SELECT 1');return self.send(200,rpc('health'))
             need(path.startswith('/api/v2/'),'Không tìm thấy.',404);route=path[8:].strip('/');parts=route.split('/')
             d={}
@@ -267,6 +269,10 @@ class API(http.server.BaseHTTPRequestHandler):
             elif route=='database-profiles' and verb=='POST':reconfirm();result=rpc('database-profile',dict(d,password=d.get('db_password','')))
             elif route=='catalog/restore-profiles' and verb=='GET':admin();result=rpc('restore-profiles')
             elif route=='keys' and verb=='GET':admin();result=rpc('keys-list')
+            elif route=='keys/7z' and verb=='GET':admin();result=rpc('seven-list')
+            elif route=='keys/7z' and verb=='POST':
+                admin()
+                result={'key_id':rpc('seven-create',{'passphrase':d.get('passphrase')})}
             elif route=='keys' and verb=='POST':admin();result={'key_id':rpc('keys-new')}
             elif route=='keys/identities' and verb=='GET':admin();result=rpc('keys-identities')
             elif route=='keys/identity' and verb=='POST':admin();result=rpc('keys-identity',dict(d,name=ident(d['name'])))

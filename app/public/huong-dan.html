@@ -151,7 +151,8 @@ sudo docker compose --profile webdav ps filen-webdav
 <li><strong>Thư mục lưu trên máy chủ</strong> nhận đường dẫn tương đối dưới <code>BACKUP_ROOT</code>; <strong>Duyệt nơi lưu</strong> chọn thư mục có sẵn. Có thể gõ một thư mục mới như <code>ke-toan/hang-ngay</code>. Để trống dùng ngay gốc. Các ô đường dẫn dùng dấu <code>/</code> giữa các thành phần, tránh dấu <code>/</code> ở đầu/cuối, <code>..</code>, dấu hai chấm và đường dẫn Windows.</li>
 <li><strong>Tạo và chọn</strong> trong hộp thoại nơi lưu tạo thư mục ngay trên máy chủ hoặc remote được chọn, kể cả khi chưa lưu tác vụ. Một số dịch vụ lưu trữ đối tượng chỉ hiện thư mục sau khi có tệp. <strong>Chọn thư mục này</strong> dùng đường dẫn đang mở.</li>
 <li><strong>Kết nối cloud</strong> chọn <strong>Chỉ cục bộ</strong> hoặc remote đã lưu. <strong>Thư mục cloud</strong> là tiền tố tương đối trong remote đó. <strong>Duyệt cloud</strong> chỉ khả dụng khi đã chọn remote và tài khoản liệt kê được thư mục. Đích chỉ nhận một đường dẫn. Với S3 thường cần cả tên bucket. Đổi thư mục tác vụ không di chuyển các bản trước.</li>
-<li><strong>Mã hóa archive và manifest cục bộ</strong> chọn <strong>Bản rõ</strong> hoặc ID khóa archive. <strong>Hoặc mã hóa bằng khóa công khai (X25519)</strong> chọn <strong>Không dùng</strong> hoặc tên danh tính đã tạo. Chỉ chọn một trong hai loại khóa. Bản đã mã hóa ở local tiếp tục mang lớp mã hóa đó khi tải lên remote. Xem mục 8 để chuẩn bị khóa giải mã.</li>
+<li><strong>Định dạng bản sao</strong> áp dụng cho các lần chạy tiếp theo. Chọn <strong>D2F-Sync</strong> để dùng <code>.tar.gz</code> hoặc <code>.tar.gz.enc</code>. Với bản mã hóa, chọn ID khóa archive hoặc danh tính X25519. Tệp giữ nguyên lớp mã hóa khi tải lên cloud.</li>
+<li><strong>7-Zip · .7z có mật khẩu</strong> cho phép tạo mật khẩu mới dài 14–96 ký tự hoặc chọn mật khẩu đã lưu. Nhập lại để xác nhận. D2F-Sync lưu mật khẩu đã mã hóa cho lịch tự động. Xuất lại gói kết nối và khóa để khôi phục qua WebUI trên máy mới. Mỗi tệp <code>.7z</code> chứa <code>data.tar.gz</code>, giúp giữ quyền tệp và thông tin Linux. Xem mục 7.5 để mở bằng 7-Zip.</li>
 <li><strong>Số tệp truyền song song</strong> nhận 1–32, mặc định biểu mẫu là 2. Giá trị được truyền cho Rclone qua <code>--transfers</code>. Worker hiện gọi <code>copyto</code> lần lượt cho từng archive nên tăng số này không làm nhiều archive hoặc nhiều tác vụ đồng thời.</li>
 <li><strong>MiB/s</strong> đặt giới hạn truyền cho lệnh tải lên, từ 0 đến 1.000.000. Ví dụ <code>5</code> tương ứng khoảng 5 MiB/s, <code>0</code> là bỏ giới hạn. Bước đọc lại dữ liệu để xác minh dùng lệnh riêng, không áp cùng tham số giới hạn này.</li>
 </ul>
@@ -199,7 +200,7 @@ sudo docker compose --profile webdav ps filen-webdav
 <pre><code class="language-text">&lt;thư mục local hoặc cloud&gt;/rclone-backup/v2/&lt;host-id&gt;/jobs/&lt;job-id&gt;/
   latest.json
   runs/&lt;run-id&gt;/
-    data-1.tar.gz       (hoặc data-1.tar.gz.enc)
+    data-1.tar.gz       (hoặc data-1.tar.gz.enc, data-1.7z)
     manifest.json
     manifest.sha256
     COMPLETE
@@ -213,7 +214,7 @@ sudo docker compose --profile webdav ps filen-webdav
 <h3 id="quet-kho-va-xem-truoc">7.1 Quét kho và xem trước</h3>
 <ol>
 <li>Vào <strong>Khôi phục</strong>, chọn <strong>Trên máy chủ</strong> hoặc đúng remote đã dùng lúc sao lưu. Điền <strong>Thư mục bắt đầu quét</strong>, chẳng hạn <code>ke-toan/hang-ngay</code>, rồi <strong>Quét kho</strong>. Để trống để dò từ gốc. Quét đọc đệ quy các <code>manifest.json</code>, bỏ qua thư mục ẩn. Mỗi lượt tối đa 1.000 phiên, nên thu hẹp theo tác vụ nếu kho lớn. Khả năng tìm bản dựa vào nội dung kho nên vẫn dùng được khi mất lịch sử SQLite.</li>
-<li>Kết quả cho biết đường dẫn, định dạng V1/V2 và số archive. <strong>Phiên thiếu hoặc không hợp lệ</strong> có thể do thiếu khóa giải mã, metadata sai hoặc thiếu COMPLETE. Chỉ những dòng hợp lệ mới có nút <strong>Xem trước</strong>. Thư mục dở chưa từng ghi manifest có thể hoàn toàn không xuất hiện trong kết quả.</li>
+<li>Phiên mới nhất nằm trên cùng. Mỗi thẻ hiển thị tên tác vụ, giờ chụp theo thiết bị, máy nguồn, kho, số tệp gói, tổng dung lượng và mã hóa nếu có dữ liệu. Khi đường dẫn có thành phần <code>Docker@tên-máy</code>, thẻ hiển thị phần sau @. Các máy khác dùng ID rút gọn. Mở <strong>Thông tin kỹ thuật</strong> để xem đường dẫn đầy đủ. Trạng thái <strong>Cần kiểm tra</strong> có thể do thiếu khóa, sai metadata hoặc thiếu COMPLETE.</li>
 <li>Trong hộp thoại, <strong>Thư mục trong RESTORE_ROOT</strong> là <em>một tên</em> như <code>erp-kiem-tra-01</code>, không phải đường dẫn tuyệt đối hay nhiều cấp. Dùng chữ/số ASCII, gạch ngang hoặc gạch dưới, bắt đầu bằng chữ/số, tối đa 80 ký tự. Chọn chế độ, rồi <strong>Xem trước</strong> để lập kế hoạch.</li>
 <li>Đọc <strong>Chữ ký</strong>, số archive, tổng số byte archive và đích. Mở <strong>Danh sách archive và thông tin xác minh</strong> để xem SHA-256, tên profile DB nguồn, mã artifact và mẫu mục tệp. Manifest V2 có thể chỉ lưu mẫu 75 mục đầu mỗi archive. Danh sách xung đột hiển thị cũng theo mẫu. Mã artifact lấy từ <code>files[].artifact</code>, chẳng hạn <code>data-1</code>.</li>
 <li>Nhấn <strong>Áp dụng kế hoạch</strong>. Kế hoạch gắn với tài khoản đang đăng nhập, có hạn <strong>10 phút</strong>, ràng buộc với hash manifest và trạng thái đích. Hết hạn hoặc đích thay đổi thì xem trước lại. Theo dõi <strong>Lịch sử → Chi tiết</strong>. Worker kiểm tra kích thước, SHA-256, giải mã nếu cần, giải nén vào vùng tạm rồi công bố kết quả.</li>
@@ -234,6 +235,20 @@ sudo docker compose --profile webdav ps filen-webdav
 </ul>
 <h3 id="khi-mat-may-chu-goc">7.4 Khi mất máy chủ gốc</h3>
 <p>Trước sự cố, cần có bản sao ở đích độc lập, gói kết nối/khóa, mật khẩu mở gói và thông tin xác minh máy nguồn lưu bên ngoài host. Trên máy mới, cài V2, tạo admin, nhập gói, ghim khóa nguồn theo mục 8, khai báo lại profile DB đích khi cần. Nếu phục hồi từ ổ local, gắn kho vào đúng <code>BACKUP_ROOT</code>. Nếu từ cloud, thử quyền đọc ở đúng remote/prefix. Quét kho, phục hồi sang nơi mới và xác minh một tệp hoặc truy vấn đã biết trước. Chỉ chuyển ứng dụng khi kiểm tra đạt. Một bản phục hồi tệp có thể hoàn tất với chữ ký chưa xác minh nếu chưa ghim khóa nguồn. Để xác nhận xuất xứ, kiểm tra ô <strong>Chữ ký</strong>.</p>
+<h3 id="guide/giai-ma">7.5 Giải mã ngoại tuyến và mở bằng 7-Zip</h3>
+<p><strong>Tệp .7z</strong> có thể mở trực tiếp bằng 7-Zip. Dùng mật khẩu đã chọn trong tác vụ, mở tiếp <code>data.tar.gz</code> và <code>data.tar</code> rồi lấy tệp cần dùng. Khi giải nén nhiều gói, chọn thư mục riêng cho từng gói vì chúng cùng dùng tên bên trong. Dùng Khôi phục trên WebUI khi cần áp dụng siêu dữ liệu Linux.</p>
+<p><strong>Tệp .tar.gz.enc</strong> cần giải mã trước. Vào <strong>Khôi phục → Giải mã ngoại tuyến → Tải công cụ</strong>. Tệp Python chạy độc lập trên Windows và Linux với thư viện <code>cryptography</code>. Cài thư viện một lần trên máy có Python 3. Chạy chương trình trong thư mục tải về.</p>
+<pre><code>py -m pip install cryptography
+py d2f_decrypt.py</code></pre>
+<ol>
+<li>Chọn một hoặc nhiều tệp .tar.gz.enc cùng phiên. Với khóa ngẫu nhiên, X25519 hoặc khóa <code>pp-</code> cũ, chọn gói <code>rclone-v2-keys.txt</code> chứa khóa tương ứng và nhập mật khẩu mở gói. Có thể xuất gói tại <strong>Quản trị → Xuất kết nối và khóa</strong> nếu máy chủ còn khóa gốc.</li>
+<li>Với khóa <code>pp2-</code> tạo từ mật khẩu, giữ <code>manifest.json</code> cạnh tệp mã hóa và chọn giải mã bằng mật khẩu đã tạo khóa. Các khóa <code>pp-</code> cũ thiếu thông tin để tạo lại khóa từ mật khẩu.</li>
+<li>Chọn thư mục trống. Công cụ xác thực từng tệp trước khi xuất <code>.tar.gz</code>. Mở kết quả với 7-Zip hoặc <code>tar</code>. Giữ riêng dữ liệu đã giải mã vì tệp này ở dạng rõ.</li>
+</ol>
+<p>Trên Ubuntu, dùng các lệnh sau với gói khóa. Khi sử dụng mật khẩu của khóa pp2, bỏ phần <code>--bundle rclone-v2-keys.txt</code>.</p>
+<pre><code>sudo apt install python3-cryptography
+python3 d2f_decrypt.py --bundle rclone-v2-keys.txt -o ket-qua data-1.tar.gz.enc
+tar -tzf ket-qua/data-1.tar.gz</code></pre>
 <a class="guide-back" href="#guide/contents">Về mục lục</a>
 </section>
 <section class="guide-chapter">
@@ -249,7 +264,7 @@ sudo docker compose --profile webdav ps filen-webdav
 <h3 id="xac-minh-danh-tinh-may-nguon">8.2 Xác minh danh tính máy nguồn</h3>
 <p>Sau bản sao đầu tiên, vào <strong>Quản trị → Khóa ký máy này</strong>. Lưu <code>host_id</code>, <code>public_key</code> và vân tay SHA-256 ở nơi tin cậy. V2 dùng <strong>Ed25519</strong> để ký manifest, lưu chữ ký trong COMPLETE. Trên máy phục hồi, <strong>Tin cậy máy nguồn</strong> nhận ba giá trị trên cùng mật khẩu admin. Đối chiếu fingerprint qua kênh độc lập trước khi ghim. Nếu đã ghim một khóa khác cho cùng host, ứng dụng từ chối thay. Khóa ký xác nhận xuất xứ. Khóa archive/X25519 dùng để mở nội dung.</p>
 <h3 id="xuat-va-nhap-goi">8.3 Xuất và nhập gói</h3>
-<p><strong>Quản trị → Xuất kết nối và khóa</strong> yêu cầu mật khẩu tài khoản hiện tại và mật khẩu <strong>mở gói</strong> dài 14–256 ký tự. Trình duyệt tải <code>rclone-v2-keys.txt</code>. Gói mã hóa chứa cấu hình các remote, gồm cả thông tin Crypt, khóa archive đối xứng và danh tính X25519. Cất gói ngoài host và giữ mật khẩu mở gói ở nơi kiểm soát riêng. Xuất lại sau khi đổi remote hoặc khóa.</p>
+<p><strong>Quản trị → Xuất kết nối và khóa</strong> yêu cầu mật khẩu tài khoản hiện tại và mật khẩu <strong>mở gói</strong> dài 14–256 ký tự. Trình duyệt tải <code>rclone-v2-keys.txt</code>. Gói mã hóa chứa cấu hình remote, thông tin Crypt, khóa archive đối xứng, danh tính X25519 và mật khẩu 7-Zip đã lưu. Cất gói ngoài host và giữ mật khẩu mở gói ở nơi kiểm soát riêng. Xuất lại sau khi đổi remote, tạo mật khẩu 7-Zip hoặc đổi khóa.</p>
 <p><strong>Nhập gói kết nối</strong> yêu cầu mật khẩu admin trên máy đích, mật khẩu mở gói và <em>nội dung</em> tệp đã xuất. Dán toàn bộ nội dung, chọn <strong>Kiểm tra rồi nhập</strong>, đọc danh sách remote và xác nhận. Dữ liệu trùng tên nhưng khác cấu hình/khóa có thể bị từ chối. Gói này không chứa dữ liệu backup, tài khoản WebUI, tác vụ, SQLite, profile DB hay khóa ký riêng của host. Để khôi phục nguyên trạng bộ điều khiển, lưu cả dữ liệu vận hành theo mục 10.</p>
 <a class="guide-back" href="#guide/contents">Về mục lục</a>
 </section>

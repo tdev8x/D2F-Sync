@@ -4,6 +4,57 @@ sys.path.insert(0,'/app')
 import db, engine, migrate, remotes
 from common import *
 class Regression(unittest.TestCase):
+    def test_seven_zip_password_and_integrity(self):
+        import archive_crypto as crypto, seven_archive, subprocess
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            with patch.object(crypto,'SEVENFILE',root/'vault'):
+                kid=crypto.create_seven('Mật khẩu kiểm thử 2026')
+                path=root/'data-1.7z'
+                payload=os.urandom(1050000)
+                with seven_archive.writer(path,kid) as stream:
+                    stream.write(payload)
+                denied=subprocess.run(['7z','l',str(path)],input=b'wrong-password\n',capture_output=True)
+                self.assertNotEqual(denied.returncode,0)
+                self.assertNotIn(b'data.tar.gz',denied.stdout)
+                art=dict(key_id=kid,sha256=digest(payload),bytes=path.stat().st_size)
+                with seven_archive.reader(path,art,lambda:None) as reader:
+                    self.assertEqual(reader.read(123),payload[:123])
+                with self.assertRaises(Problem):
+                    with seven_archive.reader(path,dict(art,sha256='0'*64),lambda:None):
+                        pass
+
+    def test_portable_decryption(self):
+        import archive_crypto as crypto, d2f_decrypt
+        from unittest.mock import patch
+        password='portable test secret'
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            with patch.object(crypto,'KEYFILE',root/'keys'),patch.object(crypto,'IDENTFILE',root/'ids'),patch.object(crypto,'SEVENFILE',root/'zip'):
+                kid=crypto.create_from_passphrase(password)['key_id']
+                regular=crypto.create()
+                crypto.create_identity('test')
+                recipient=crypto.recipient_bytes('test')
+                seven=crypto.create_seven(password)
+                recovery=root/'keys.txt'
+                recovery.write_text(remotes.pack(password))
+                bundle=d2f_decrypt.open_bundle(recovery,password)
+                self.assertEqual(bundle['seven_passwords'][seven],password)
+                with self.assertRaises(ValueError):d2f_decrypt.open_bundle(recovery,'incorrect')
+                for name,key,public in [('random',regular,None),('password',kid,None),('public','',recipient)]:
+                    file=root/(name+'.tar.gz.enc')
+                    payload=os.urandom(1050000)
+                    with crypto.archive_writer(file,key,public) as stream:stream.write(payload)
+                    self.assertEqual(d2f_decrypt.decrypt(file,root/'out',bundle).read_bytes(),payload)
+                    with self.assertRaises(FileExistsError):d2f_decrypt.decrypt(file,root/'out',bundle)
+                    if key==kid:
+                        (root/'manifest.json').write_text(crypto.wrap_manifest({},kid))
+                        self.assertEqual(d2f_decrypt.decrypt(file,root/'pass',password=password).read_bytes(),payload)
+                    file.write_bytes(file.read_bytes()[:-1])
+                    with self.assertRaises(ValueError):d2f_decrypt.decrypt(file,root/'broken',bundle)
+                    self.assertFalse(list((root/'broken').iterdir()))
+
     def test_stop_permissions_and_release_after_revoke(self):
         import control
         from unittest.mock import patch

@@ -1,6 +1,7 @@
 import control, dbtools, dbrestore, restore_target, archive_crypto, compose_recovery, platform, subprocess
 import base64
 import archive_io
+import seven_archive
 import source_paths
 import maintenance
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,Ed25519PublicKey
@@ -69,6 +70,7 @@ def publish(job,rid,host,notify,check_cancel,reuse=False):
             if recipient is not None:kid=''
             if kid:archive_crypto.rawkey(kid)
             enc=bool(kid) or recipient is not None
+            is_seven=bool(kid) and kid.startswith('z7-')
             inputs=srcs(job)
             check_cancel()
             free=shutil.disk_usage(tmp).free
@@ -100,19 +102,29 @@ def publish(job,rid,host,notify,check_cancel,reuse=False):
                         p=export_dir;source=dict(source,engine=engine_name,consistency='dump')
                     if str(p) not in seen:
                         notify('pack',f'Đóng gói {i+1}/{len(inputs)}')
-                        a='data-'+str(i+1);name=a+'.tar.gz'+('.enc' if enc else '');file=tmp/name
+                        a='data-'+str(i+1)
+                        name=a+('.7z' if is_seven else '.tar.gz.enc' if enc else '.tar.gz')
+                        file=tmp/name
                         def capture_check():
                             check_cancel();check_hold()
-                        with archive_crypto.archive_writer(file,kid,recipient) as sink:
+                        writer=seven_archive.writer(file,kid) if is_seven else archive_crypto.archive_writer(file,kid,recipient)
+                        with writer as sink:
                             with tarfile.open(fileobj=sink,mode='w|gz',dereference=False) as tar:
                                 stats=archive_io.capture(tar,p,capture_check)
                         seen[str(p)]=a
                         stored=filehash(file)
-                        arts.append(dict(id=a,path=name,bytes=file.stat().st_size,unpacked_bytes=stats['bytes'],file_count=stats['files'],sample=stats['sample'],sample_truncated=stats['truncated'],sha256=sink.plain.hexdigest() if enc else stored,stored_sha256=stored,key_id=kid,recipient=base64.b64encode(recipient).decode() if recipient is not None else '',format='tar.gz'))
+                        arts.append(dict(id=a,path=name,bytes=file.stat().st_size,unpacked_bytes=stats['bytes'],file_count=stats['files'],sample=stats['sample'],sample_truncated=stats['truncated'],sha256=sink.plain.hexdigest() if enc else stored,stored_sha256=stored,key_id=kid,recipient=base64.b64encode(recipient).decode() if recipient is not None else '',format='7z' if is_seven else 'tar.gz'))
                     sources.append(dict(source,artifact_id=seen[str(p)],leaf=p.name if p.is_file() else ''))
                     if export_dir:shutil.rmtree(export_dir)
             m=dict(format_version=2,host_id=host,job_id=job['id'],job_name=job.get('name',''),local_folder=job.get('folder',''),cloud_folder=job.get('cloud',''),run_id=rid,started_at=start,captured_at=UTC(),sources=sources,artifacts=arts)
             m.update(app_version='2-dev',rclone_version=subprocess.check_output(['rclone','version'],text=True).splitlines()[0],source_arch=platform.machine(),encryption=({'local':'x25519+aes-256-gcm','recipient':base64.b64encode(recipient).decode()} if recipient is not None else ({'local':'aes-256-gcm','key_id':kid} if kid else {'local':'none'})),timestamp_utc=UTC(),metadata_policy='regular files and directories')
+            if is_seven:
+                m['encryption']['local']='7z-aes256'
+                for art in arts:
+                    check_cancel()
+                    notify('verify7z',art['path'])
+                    with seven_archive.reader(tmp/art['path'],art,check_cancel):
+                        pass
             raw=archive_crypto.wrap_manifest(m,kid,recipient)
             need(len(raw.encode())<=1048576,'Manifest vượt 1 MiB. Chia nhỏ tác vụ.')
             h=digest(raw.encode());atom(tmp/'manifest.json',raw);atom(tmp/'manifest.sha256',h+'\n')
@@ -190,7 +202,13 @@ def parse_manifest(raw,proof):
     arts=m['artifacts'];need(isinstance(arts,list) and 0<len(arts)<=512,'Danh sách archive không hợp lệ.')
     seen=set()
     for a in arts:
-        p=rel(a['path'],False);need(p.endswith('.tar.gz.enc' if (a.get('key_id') or a.get('recipient')) else '.tar.gz') and p not in seen and re.fullmatch('[a-fA-F0-9]{64}',a['sha256']) and type(a['bytes'])==int and a['bytes']>=0,'Archive không hợp lệ.')
+        p=rel(a['path'],False)
+        suffix='.tar.gz.enc' if (a.get('key_id') or a.get('recipient')) else '.tar.gz'
+        if a.get('format')=='7z':
+            need(v==2 and ident(a.get('key_id')).startswith('z7-') and not a.get('recipient')
+                 and re.fullmatch('[a-fA-F0-9]{64}',a.get('stored_sha256','')),'Thông tin 7-Zip không hợp lệ.')
+            suffix='.7z'
+        need(p.endswith(suffix) and p not in seen and re.fullmatch('[a-fA-F0-9]{64}',a['sha256']) and type(a['bytes'])==int and a['bytes']>=0,'Archive không hợp lệ.')
         seen.add(p)
     return m,digest(raw)
 
@@ -232,13 +250,20 @@ def scan(ref):
         need(len(out)<1000,'Hơn 1000 phiên. Hãy chọn thư mục hẹp hơn.')
         try:
             m,h=fetch_info(dict(folder=folder,remote=n))
-            out.append(dict(folder=folder,remote=n,id=m['run_id'],version=m['format_version'],files=len(m['artifacts']),manifest_hash=h))
-        except (ValueError,KeyError,Problem):out.append(dict(folder=folder,invalid=True))
+            arts=m['artifacts']
+            encryption=m.get('encryption',{}).get('local','none')
+            out.append(dict(folder=folder,remote=n,id=m['run_id'],version=m['format_version'],
+                            files=len(arts),manifest_hash=h,job_name=m.get('job_name',''),
+                            captured_at=m.get('captured_at') or m.get('timestamp_utc'),
+                            host_id=m.get('host_id',''),bytes=sum(a['bytes'] for a in arts),
+                            encryption=encryption,formats=sorted({a.get('format','tar.gz') for a in arts})))
+        except (ValueError,KeyError,TypeError,AttributeError,Problem):
+            out.append(dict(folder=folder,remote=n,invalid=True))
     return out
 
 def extract_archive(p,out,total,check_cancel):
     names=set();dirs=[]
-    with tarfile.open(p,'r|gz') as tar:
+    with tarfile.open(mode='r|gz',**({'fileobj':p} if hasattr(p,'read') else {'name':p})) as tar:
         for m in tar:
             check_cancel()
             s=m.name.removeprefix('./')
@@ -270,7 +295,8 @@ def restore(plan,rid,notify,check_cancel):
                     rc('copyto',target(n,typ,ref['folder'])+'/'+a['path'],str(p),'--max-transfer',str(max(1,a['bytes']+1)),'--cutoff-mode','CAUTIOUS')
             else:p=child(child('/backups',ref['folder']),a['path'])
             need(p.stat().st_size==a['bytes'] and filehash(p)==a.get('stored_sha256',a['sha256']),'Archive không khớp SHA-256.')
-            with archive_crypto.readable(p,a) as plain:extract_archive(plain,result,total,check_cancel)
+            reader=seven_archive.reader(p,a,check_cancel) if a.get('format')=='7z' else archive_crypto.readable(p,a)
+            with reader as plain:extract_archive(plain,result,total,check_cancel)
             if ref.get('remote'):p.unlink()
         composition=compose_recovery.build(m,tmp) if m.get('_trusted') and not plan.get('database') else None
         atom(tmp/'restored-manifest.json',dump(m));check_cancel()

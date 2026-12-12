@@ -35,7 +35,8 @@ def pack(password,raw=None):
         k=Scrypt(salt=salt,length=32,n=2**15,r=8,p=1).derive(password.encode())
         if b:return json.loads(unseal(k,b[16:],b'v2-recovery-1'))
         import archive_crypto
-        payload={'bundle_version':2,'remotes':read(),'archive_keys':archive_crypto.keys(),'archive_identities':archive_crypto.identities()}
+        payload={'bundle_version':2,'remotes':read(),'archive_keys':archive_crypto.keys(),
+                 'archive_identities':archive_crypto.identities(),'seven_passwords':archive_crypto.seven_passwords()}
         return base64.b64encode(salt+seal(k,dump(payload).encode(),b'v2-recovery-1')).decode()
     except Problem:raise
     except Exception:raise Problem('Gói khóa không hợp lệ.')

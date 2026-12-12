@@ -12,6 +12,24 @@ Sao lưu và khôi phục dữ liệu Docker trên Ubuntu qua WebUI tiếng Vi�
 
 *Giao diện quản lý tác vụ với dữ liệu minh họa.*
 
+<details>
+<summary><strong>Mở bản sao bằng 7-Zip và giải mã ngoại tuyến</strong></summary>
+
+Trong **Tác vụ → Nơi lưu → Định dạng bản sao**, chọn **7-Zip · .7z có mật khẩu**. Tạo mật khẩu 14–96 ký tự hoặc chọn mật khẩu đã lưu. Các lần sao lưu tiếp theo tạo từng tệp `.7z` với tên bên trong được mã hóa. Mở bằng 7-Zip, nhập mật khẩu và mở tiếp `data.tar.gz` để lấy dữ liệu. Mỗi gói cần một thư mục giải nén riêng. Để duy trì quyền tệp và metadata Linux, dùng chức năng khôi phục của D2F-Sync. Xuất lại gói kết nối và khóa sau khi tạo mật khẩu.
+
+**Khôi phục → Quét kho** hiển thị tên tác vụ, ngày giờ, máy nguồn, kho, dung lượng, số gói và kiểu mã hóa. Đường dẫn thật vẫn có trong **Thông tin kỹ thuật**.
+
+Với `.tar.gz.enc`, tải [d2f_decrypt.py](app/d2f_decrypt.py) tại **Khôi phục → Giải mã ngoại tuyến**. Công cụ chạy trên Windows và Linux bằng Python 3 cùng thư viện `cryptography`. Trên Windows dùng `py -m pip install cryptography`, sau đó `py d2f_decrypt.py` để mở hộp thoại. Trên Ubuntu cài `python3-cryptography`. Chạy từ thư mục chứa tệp theo ví dụ sau.
+
+```bash
+python3 d2f_decrypt.py --bundle rclone-v2-keys.txt -o ket-qua data-1.tar.gz.enc
+tar -tzf ket-qua/data-1.tar.gz
+```
+
+Gói khóa được xuất ở **Quản trị → Xuất kết nối và khóa**. Dùng mật khẩu mở gói và gói chứa đúng khóa lưu trữ hoặc khóa riêng X25519. Riêng khóa `pp2-`, có thể thay `--bundle rclone-v2-keys.txt` bằng `--manifest manifest.json` và nhập mật khẩu tạo khóa. Khóa `pp-` đời trước cần gói khôi phục. Công cụ kiểm tra xác thực AES-GCM trước khi xuất tệp, giữ nguyên bản mã và từ chối ghi đè.
+
+</details>
+
 ## Cài từ GitHub
 
 Trên máy Ubuntu đã có Docker Engine và Docker Compose v2, kiểm tra các đường dẫn nguồn và đích ở phần cài đặt trước khi chạy trình cài.

@@ -16,6 +16,7 @@ import remotes
 
 KEYFILE=Path('/vault/archive-keys.aes')
 IDENTFILE=Path('/vault/archive-identities.aes')
+SEVENFILE=Path('/vault/seven-passwords.aes')
 MAGIC=b'RBV2GCM1'
 XMAGIC=b'RBV2X255'
 CHUNK=1024*1024
@@ -36,8 +37,9 @@ def create():
     return kid
 def create_from_passphrase(passphrase):
     need(isinstance(passphrase,str) and 14<=len(passphrase)<=512,'Mật khẩu 14–512 ký tự.')
-    key=Scrypt(salt=os.urandom(16),length=32,n=2**15,r=8,p=1).derive(passphrase.encode())
-    kid='pp-'+secrets.token_hex(8)
+    salt=os.urandom(16)
+    key=Scrypt(salt=salt,length=32,n=2**15,r=8,p=1).derive(passphrase.encode())
+    kid='pp2-'+salt.hex()
     install({kid:base64.b64encode(key).decode()})
     return {'key_id':kid}
 def rotate_keys():
@@ -51,7 +53,34 @@ def retire_key(kid):
     del current[kid]
     atom(KEYFILE,remotes.seal(remotes.key(),dump(current).encode(),b'archive-keys'))
     return {'retired':kid,'remaining':sorted(current.keys())}
+def seven_passwords():
+    if not SEVENFILE.exists():return {}
+    return json.loads(remotes.unseal(remotes.key(),SEVENFILE.read_bytes(),b'seven-passwords'))
+
+def install_seven(mapping):
+    need(isinstance(mapping,dict),'Gói mật khẩu 7-Zip không hợp lệ.')
+    if not mapping:return
+    current=seven_passwords()
+    for kid,password in mapping.items():
+        need(ident(kid).startswith('z7-') and len(kid)==35,'ID 7-Zip không hợp lệ.')
+        need(isinstance(password,str) and 14<=len(password)<=96 and password.isprintable()
+             and password.strip()==password,'Mật khẩu 7-Zip cần 14–96 ký tự in được, không có khoảng trắng ở hai đầu.')
+        need(kid not in current or current[kid]==password,'ID 7-Zip trùng nhưng mật khẩu khác.')
+    atom(SEVENFILE,remotes.seal(remotes.key(),dump({**current,**mapping}).encode(),b'seven-passwords'))
+
+def create_seven(password):
+    kid='z7-'+secrets.token_hex(16)
+    install_seven({kid:password})
+    return kid
+
+def seven_password(kid):
+    password=seven_passwords().get(ident(kid))
+    need(password,'Thiếu mật khẩu 7-Zip. Hãy nhập gói khôi phục có chứa khóa này.')
+    return password
+
 def rawkey(kid):
+    if ident(kid).startswith('z7-'):
+        return Scrypt(salt=kid.encode(),length=32,n=2**15,r=8,p=1).derive(seven_password(kid).encode())
     data=keys()
     need(ident(kid) in data,'Thiếu khóa giải mã '+kid+'. Nhập bộ khôi phục.')
     return base64.b64decode(data[kid])
