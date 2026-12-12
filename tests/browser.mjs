@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {randomBytes} from 'node:crypto'
 import {join} from 'node:path'
+import {readFile} from 'node:fs/promises'
 
 const require = createRequire(import.meta.url)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
@@ -11,6 +12,8 @@ try {
   const errors = []
   page.on('pageerror', e=>errors.push(e.message))
   await page.goto(process.env.TEST_URL)
+  const toolsUrl=new URL('/api/v2/downloads/',process.env.TEST_URL)
+  assert.equal((await page.request.get(new URL('D2F-Decrypt.exe',toolsUrl).href)).status(),401)
   const snap=async name=>{
     if(process.env.UI_SCREENSHOTS)await page.screenshot({path:join(process.env.UI_SCREENSHOTS,name+'.png'),fullPage:true})
   }
@@ -177,7 +180,20 @@ try {
   await card.getByText('7-Zip · Có mật khẩu').waitFor()
   assert.equal(await card.locator('h3').innerText(),'Browser QA')
   assert.ok(await card.locator('code').isHidden())
-  assert.ok(await page.locator('.decrypt-tool a[download]').isVisible())
+  const tools=page.locator('.decrypt-tool')
+  assert.ok(await tools.getByText('Giải mã ngoại tuyến',{exact:true}).isVisible())
+  assert.ok(await tools.locator('a[download$=".py"]').isHidden())
+  assert.equal((await page.request.get(new URL('rclone-v2-keys.txt',toolsUrl).href)).status(),404)
+  if(process.env.D2F_DOWNLOADS_DIR){
+    for(const name of ['D2F-Decrypt.exe','D2F-Decrypt-linux-amd64.tar.gz','D2F-Decrypt-linux-arm64.tar.gz']){
+      const [download]=await Promise.all([page.waitForEvent('download'),tools.locator('a[download="'+name+'"]').click()])
+      assert.equal(download.suggestedFilename(),name)
+      const file=await readFile(await download.path())
+      assert.ok(file.equals(await readFile(join(process.env.D2F_DOWNLOADS_DIR,name))))
+    }
+  }else{
+    assert.ok(await tools.getByText(/Máy chủ chưa có bản chạy sẵn/).isVisible())
+  }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await snap('restore-friendly')
   await page.setViewportSize({width:1080,height:800})

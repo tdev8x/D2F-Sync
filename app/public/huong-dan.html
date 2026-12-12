@@ -237,18 +237,15 @@ sudo docker compose --profile webdav ps filen-webdav
 <p>Trước sự cố, cần có bản sao ở đích độc lập, gói kết nối/khóa, mật khẩu mở gói và thông tin xác minh máy nguồn lưu bên ngoài host. Trên máy mới, cài V2, tạo admin, nhập gói, ghim khóa nguồn theo mục 8, khai báo lại profile DB đích khi cần. Nếu phục hồi từ ổ local, gắn kho vào đúng <code>BACKUP_ROOT</code>. Nếu từ cloud, thử quyền đọc ở đúng remote/prefix. Quét kho, phục hồi sang nơi mới và xác minh một tệp hoặc truy vấn đã biết trước. Chỉ chuyển ứng dụng khi kiểm tra đạt. Một bản phục hồi tệp có thể hoàn tất với chữ ký chưa xác minh nếu chưa ghim khóa nguồn. Để xác nhận xuất xứ, kiểm tra ô <strong>Chữ ký</strong>.</p>
 <h3 id="guide/giai-ma">7.5 Giải mã ngoại tuyến và mở bằng 7-Zip</h3>
 <p><strong>Tệp .7z</strong> có thể mở trực tiếp bằng 7-Zip. Dùng mật khẩu đã chọn trong tác vụ, mở tiếp <code>data.tar.gz</code> và <code>data.tar</code> rồi lấy tệp cần dùng. Khi giải nén nhiều gói, chọn thư mục riêng cho từng gói vì chúng cùng dùng tên bên trong. Dùng Khôi phục trên WebUI khi cần áp dụng siêu dữ liệu Linux.</p>
-<p><strong>Tệp .tar.gz.enc</strong> cần giải mã trước. Vào <strong>Khôi phục → Giải mã ngoại tuyến → Tải công cụ</strong>. Tệp Python chạy độc lập trên Windows và Linux với thư viện <code>cryptography</code>. Cài thư viện một lần trên máy có Python 3. Chạy chương trình trong thư mục tải về.</p>
-<pre><code>py -m pip install cryptography
-py d2f_decrypt.py</code></pre>
+<p><strong>Tệp .tar.gz.enc</strong> cần giải mã trước. Vào <strong>Khôi phục → Giải mã ngoại tuyến</strong> và chọn theo máy bạn sẽ dùng để mở bản sao. Ví dụ, khi dùng máy tính Windows để đọc bản sao từ VPS ARM, hãy tải bản Windows x64. Có thể lưu sẵn công cụ để dùng khi mất kết nối với máy chủ.</p>
 <ol>
-<li>Chọn một hoặc nhiều tệp .tar.gz.enc cùng phiên. Với khóa ngẫu nhiên, X25519 hoặc khóa <code>pp-</code> cũ, chọn gói <code>rclone-v2-keys.txt</code> chứa khóa tương ứng và nhập mật khẩu mở gói. Có thể xuất gói tại <strong>Quản trị → Xuất kết nối và khóa</strong> nếu máy chủ còn khóa gốc.</li>
-<li>Với khóa <code>pp2-</code> tạo từ mật khẩu, giữ <code>manifest.json</code> cạnh tệp mã hóa và chọn giải mã bằng mật khẩu đã tạo khóa. Các khóa <code>pp-</code> cũ thiếu thông tin để tạo lại khóa từ mật khẩu.</li>
-<li>Chọn thư mục trống. Công cụ xác thực từng tệp trước khi xuất <code>.tar.gz</code>. Mở kết quả với 7-Zip hoặc <code>tar</code>. Giữ riêng dữ liệu đã giải mã vì tệp này ở dạng rõ.</li>
+<li>Trên Windows, nhấp đúp <strong>D2F-Decrypt.exe</strong>. Trên Linux có giao diện, giải nén gói tải về rồi mở <strong>D2F-Decrypt</strong>. Nếu cần, vào Thuộc tính → Quyền và cho phép chạy tệp như chương trình.</li>
+<li>Tải các tệp <code>.tar.gz.enc</code> và <code>manifest.json</code> của cùng một phiên vào cùng thư mục. Bấm <strong>Chọn tệp</strong> và chọn một hoặc nhiều tệp mã hóa.</li>
+<li>Nếu thấy <strong>Mật khẩu đã dùng để tạo khóa</strong>, nhập mật khẩu đó. Cách này áp dụng cho khóa <code>pp2-</code> có tệp manifest tương ứng.</li>
+<li>Nếu thấy <strong>Mật khẩu mở gói khóa</strong>, bấm <strong>Chọn gói</strong> và chọn <code>rclone-v2-keys.txt</code>. Nhập mật khẩu đặt khi xuất gói. Nếu cần, quản trị viên có thể xuất lại ở <strong>Quản trị → Xuất kết nối và khóa</strong> khi máy chủ còn khóa gốc. Khóa cũ, khóa ngẫu nhiên và X25519 cần gói chứa đúng khóa. Cất gói khóa riêng vì có cả thông tin kết nối.</li>
+<li>Chọn <strong>Đổi nơi lưu</strong> nếu muốn thay thư mục mặc định <code>Da-giai-ma</code>. Nhấn <strong>Giải mã → Mở thư mục</strong>. Dùng 7-Zip hoặc trình giải nén để mở tệp <code>.tar.gz</code>. Tệp kết quả không còn mã hóa. Công cụ giữ bản gốc và từ chối ghi đè tệp đã có.</li>
 </ol>
-<p>Trên Ubuntu, dùng các lệnh sau với gói khóa. Khi sử dụng mật khẩu của khóa pp2, bỏ phần <code>--bundle rclone-v2-keys.txt</code>.</p>
-<pre><code>sudo apt install python3-cryptography
-python3 d2f_decrypt.py --bundle rclone-v2-keys.txt -o ket-qua data-1.tar.gz.enc
-tar -tzf ket-qua/data-1.tar.gz</code></pre>
+<p>Nếu giải mã thất bại, kiểm tra loại mật khẩu đang được yêu cầu và tải lại đầy đủ tệp của cùng phiên. Nếu đã có tệp trùng tên, chọn thư mục khác.</p>
 <a class="guide-back" href="#guide/contents">Về mục lục</a>
 </section>
 <section class="guide-chapter">

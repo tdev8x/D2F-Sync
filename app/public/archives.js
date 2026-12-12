@@ -83,9 +83,21 @@ function restoreCards(items){
  }).join('')
 }
 
+let decryptDownloads={}
 function decryptTool(){
+ const variants=[
+  ['D2F-Decrypt.exe','Windows x64 · .exe'],
+  ['D2F-Decrypt-linux-amd64.tar.gz','Linux x64'],
+  ['D2F-Decrypt-linux-arm64.tar.gz','Linux ARM64']
+ ]
+ const links=variants.filter(([file])=>decryptDownloads[file]).map(([file,label])=>
+  '<a class="download-tool" download="'+file+'" href="/api/v2/downloads/'+file+'">'+icon('restore')+' Tải cho '+label+
+  '<span>'+(decryptDownloads[file]/1048576).toFixed(1)+' MB</span></a>').join('')
  return '<section class="surface decrypt-tool"><div><h2>'+icon('key')+' Giải mã ngoại tuyến</h2>'+
-  '<p>Mở tệp .tar.gz.enc trên Windows hoặc Linux với Python và thư viện cryptography.</p>'+
-  '<small>Với khóa cũ, dùng gói rclone-v2-keys.txt và mật khẩu mở gói. Với khóa pp2, có thể dùng manifest.json và mật khẩu tạo khóa. Tệp .7z mở trực tiếp bằng 7-Zip.</small>'+
-  '<a href="#guide/giai-ma">Xem hướng dẫn</a></div><a class="download-tool" download="d2f_decrypt.py" href="/d2f_decrypt.py">'+icon('restore')+' Tải công cụ</a></section>'
+  '<p>Mở <b>.tar.gz.enc</b> ngay trên máy của bạn, không cần cài Python.</p>'+
+  '<p>Chọn bản cho máy dùng để giải mã. Nhấp đúp vào <b>D2F-Decrypt</b>, chọn tệp rồi nhập mật khẩu. Trên Linux, giải nén công cụ trước khi mở.</p>'+
+  '<small>Giữ manifest.json cạnh bản sao. Một số bản sao cần gói khóa đã xuất. Tệp .7z mở trực tiếp bằng 7-Zip.</small>'+
+  '<a href="#guide/giai-ma">Cách mở bản sao và lấy gói khóa</a></div><div class="tool-links">'+
+  (links||'<p>Máy chủ chưa có bản chạy sẵn. Liên hệ quản trị viên để bổ sung công cụ.</p>')+
+  '<details><summary>Mã nguồn</summary><a download="d2f_decrypt.py" href="/d2f_decrypt.py">Tải tệp Python</a></details></div></section>'
 }

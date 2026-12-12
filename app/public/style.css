@@ -902,6 +902,14 @@ textarea {
 .decrypt-tool small {margin-bottom:7px}
 .download-tool {padding:9px 13px;border:1px solid #bfd1ec;border-radius:8px;text-decoration:none}
 .download-tool:hover {background:#f1f6ff}
+.tool-links {display:grid;gap:7px;flex:0 0 auto}
+.tool-links summary {font-size:13px;color:var(--muted);cursor:pointer}
+.tool-links span {margin-left:auto;font-size:12px;font-weight:400}
+.tool-links .download-tool:first-child {color:white;background:var(--blue);border-color:var(--blue)}
+.tool-links .download-tool:first-child:hover {background:#1546b9}
+@media(max-width:880px){
+  .decrypt-tool {flex-direction:column;align-items:stretch}
+}
 [data-seven] {padding:12px 14px;background:#f3f7fd;border-radius:10px}
 @media(max-width:650px){
   .backup-card,.decrypt-tool {flex-direction:column;align-items:stretch;padding:15px;gap:12px}

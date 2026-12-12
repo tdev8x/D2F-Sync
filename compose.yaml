@@ -19,6 +19,7 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     volumes:
       - ./runtime/web:/data
+      - ${D2F_DOWNLOADS_DIR:-./runtime/downloads}:/downloads:ro
       - ./runtime/notify:/notify:ro
       - rpc:/rpc:ro
     ports: ["127.0.0.1:${PORT:-8788}:8788"]

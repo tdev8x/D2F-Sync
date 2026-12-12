@@ -19,7 +19,15 @@ Trong **Tác vụ → Nơi lưu → Định dạng bản sao**, chọn **7-Zip �
 
 **Khôi phục → Quét kho** hiển thị tên tác vụ, ngày giờ, máy nguồn, kho, dung lượng, số gói và kiểu mã hóa. Đường dẫn thật vẫn có trong **Thông tin kỹ thuật**.
 
-Với `.tar.gz.enc`, tải [d2f_decrypt.py](app/d2f_decrypt.py) tại **Khôi phục → Giải mã ngoại tuyến**. Công cụ chạy trên Windows và Linux bằng Python 3 cùng thư viện `cryptography`. Trên Windows dùng `py -m pip install cryptography`, sau đó `py d2f_decrypt.py` để mở hộp thoại. Trên Ubuntu cài `python3-cryptography`. Chạy từ thư mục chứa tệp theo ví dụ sau.
+Với `.tar.gz.enc`, vào **Khôi phục → Giải mã ngoại tuyến**, chọn bản dành cho máy dùng để mở tệp. Trên Windows x64, nhấp đúp **D2F-Decrypt.exe**. Trên Linux desktop x64 hoặc ARM64, giải nén gói tải về rồi mở **D2F-Decrypt**. Các bản chạy sẵn có giao diện tiếng Việt và không cần cài Python.
+
+1. Đặt `manifest.json` cùng thư mục với các tệp `.tar.gz.enc` của cùng một phiên. Bấm **Chọn tệp**.
+2. Nhập mật khẩu tạo khóa nếu công cụ nhận dạng được khóa `pp2-`. Nếu được yêu cầu dùng gói khóa, chọn `rclone-v2-keys.txt` và nhập mật khẩu đã đặt khi xuất gói.
+3. Bấm **Giải mã → Mở thư mục**. Tệp `.tar.gz` nằm trong thư mục `Da-giai-ma` cạnh bản sao, trừ khi bạn chọn nơi lưu khác. Hãy bảo vệ tệp đã giải mã và lưu gói khóa ở nơi riêng.
+
+**Dành cho quản trị viên** · WebUI hiển thị những bản chạy sẵn có trong `runtime/downloads/` hoặc thư mục đặt bằng `D2F_DOWNLOADS_DIR`. Chỉ đặt các tệp từ bản dựng tin cậy tại đây. Thư mục được gắn chỉ đọc vào dịch vụ web. Mã nguồn Git không chứa các tệp thực thi. [Hướng dẫn đóng gói](docs/decrypt.md).
+
+Trên máy chủ không có giao diện, có thể dùng [mã nguồn](app/d2f_decrypt.py) với Python 3 và thư viện `cryptography`.
 
 ```bash
 python3 d2f_decrypt.py --bundle rclone-v2-keys.txt -o ket-qua data-1.tar.gz.enc

@@ -3,7 +3,18 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs, urlsplit
 from common import *
 import db, timing, monitor
+import shutil
 from zoneinfo import ZoneInfo
+
+DECRYPT_TOOLS = ('D2F-Decrypt.exe', 'D2F-Decrypt-linux-amd64.tar.gz', 'D2F-Decrypt-linux-arm64.tar.gz')
+
+def decrypt_tools():
+    files = {}
+    for name in DECRYPT_TOOLS:
+        path = Path('/downloads') / name
+        if not path.is_symlink() and path.is_file() and path.stat().st_size:
+            files[name] = path
+    return files
 
 def rpc(action, data=None):
     try:
@@ -117,6 +128,18 @@ def activity_week(user, timezone):
 class API(http.server.BaseHTTPRequestHandler):
     server_version='RcloneBackupV2'
     def log_message(self,*a):pass
+    def download_tool(self, name):
+        path = decrypt_tools().get(name)
+        need(path, 'Bản tải này chưa có trên máy chủ.', 404)
+        with path.open('rb') as stream:
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+            self.send_header('Content-Length', str(os.fstat(stream.fileno()).st_size))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            shutil.copyfileobj(stream, self.wfile)
     def events_stream(self,run,after,sid,job):
         need(stream_slots.acquire(False),'Đã đạt giới hạn kết nối sự kiện.',429)
         try:
@@ -197,6 +220,10 @@ class API(http.server.BaseHTTPRequestHandler):
                     self.cookie_out='sid='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'+('; Secure' if os.environ.get('COOKIE_SECURE')=='true' else '')
                 return self.send(200,{'csrf':csrf})
             need(u,'Đăng nhập để tiếp tục.',401)
+            if verb=='GET' and parts[0]=='downloads':
+                if len(parts)==1:
+                    return self.send(200,{name:path.stat().st_size for name,path in decrypt_tools().items()})
+                return self.download_tool(route[len('downloads/'):])
             if verb!='GET':need(hmac.compare_digest(self.headers.get('X-CSRF-Token',''),u['csrf']),'Sai mã CSRF.',403)
             def admin():need(u['role']=='admin','Cần quyền quản trị.',403)
             def operator():need(u['role'] in ('admin','operator'),'Cần quyền vận hành.',403)

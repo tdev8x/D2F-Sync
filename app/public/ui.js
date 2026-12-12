@@ -59,9 +59,10 @@ async function refresh(){
    $('#job-mode').onchange=e=>{jobMode=e.target.value;$('#job-list').innerHTML=taskRows()}
   }
  }else if(page==='storage'||page==='restore'){
-  const data=await api('remotes')
+  const [data,tools]=await Promise.all([api('remotes'),page==='restore'?api('downloads'):null])
   if(version!==refreshVersion)return
   remotes=data
+  if(tools)decryptDownloads=tools
   A.innerHTML=page==='storage'?storageView():restoreView()
   if(page==='restore')form($('#scan'),async b=>{
    const found=await api('repositories/scan',b)

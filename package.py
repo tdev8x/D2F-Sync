@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FILES = ['.dockerignore','compose.yaml','compose.controller.yaml','Dockerfile','install.sh',
-         'rehearse.py','cutover.py','package.py','README.md','LICENSE','THIRD_PARTY_NOTICES.md']
+         'rehearse.py','cutover.py','package.py','README.md','LICENSE','THIRD_PARTY_NOTICES.md','docs/decrypt.md']
 
 
 def sources():
