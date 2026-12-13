@@ -18,12 +18,29 @@ try {
     if(process.env.UI_SCREENSHOTS)await page.screenshot({path:join(process.env.UI_SCREENSHOTS,name+'.png'),fullPage:true})
   }
   await page.getByRole('heading',{name:'Tạo quản trị viên'}).waitFor()
+  const checkBrand=async selector=>{
+    const logo=page.locator(selector+' img.brand')
+    await logo.waitFor()
+    await logo.evaluate(img=>img.decode())
+    assert.equal(await logo.getAttribute('src'),'/logod2f.svg')
+    const box=await logo.boundingBox()
+    assert.ok(box.width>120 && Math.abs(box.height-box.width*168/790)<1)
+  }
+  await checkBrand('.architecture')
   await snap('signin')
   await page.getByLabel('Tên đăng nhập').fill('browser-admin')
   await page.getByLabel('Mật khẩu',{exact:true}).fill(randomBytes(18).toString('hex'))
   await page.getByLabel('Mã thiết lập từ máy chủ').fill(process.env.SETUP_TOKEN)
   await page.getByRole('button',{name:'Tạo tài khoản'}).click()
   await page.getByRole('heading',{name:'Tác vụ sao lưu'}).waitFor()
+  await checkBrand('.rail')
+  for(const width of [320,390,820,1440]){
+    await page.setViewportSize({width,height:820})
+    await checkBrand('.rail')
+    assert.ok(await page.locator('.rail').evaluate(rail=>rail.scrollWidth<=rail.clientWidth))
+    if(width===390||width===1440)await snap('brand-'+width)
+  }
+  await page.setViewportSize({width:1080,height:800})
   const click = name=>page.getByRole('button',{name,exact:true}).click()
   await click('Tạo tác vụ')
   await page.getByLabel('Tên tác vụ').fill('Browser QA')

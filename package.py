@@ -17,7 +17,7 @@ def sources():
     result = [ROOT/name for name in FILES]
     for folder in ['app','tests']:
         result += [p for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts
-                   and p.suffix in {'.py','.sh','.yaml','.js','.css','.html','.mjs'}]
+                   and p.suffix in {'.py','.sh','.yaml','.js','.css','.html','.mjs','.svg'}]
     return sorted(result)
 
 

@@ -154,62 +154,15 @@ code {
 }
 
 .brand {
-  display:flex;
-  align-items:center;
-  gap:10px;
-  white-space:nowrap;
-  font-size:20px;
-  font-weight:620;
-  letter-spacing:-.045em;
-}
-
-.brand b {
-  font-weight:410;
-  color:#d5e0f5;
-}
-
-.brand small {
-  font:600 10px/1.7 Consolas,monospace;
-  color:#b7c9e5;
-  border:1px solid #3f506a;
-  border-radius:4px;
-  padding:0 4px;
-  letter-spacing:.02em;
+  display:block;
+  width:100%;
+  height:auto;
+  min-width:0;
+  flex:none;
 }
 
 .rail>.brand {
-  margin:0 4px 38px;
-}
-
-.mark {
-  position:relative;
-  display:inline-block;
-  width:32px;
-  height:34px;
-  background:#4278ef;
-  border-radius:9px;
-  box-shadow:inset 0 1px 0 #ffffff36;
-}
-
-.mark:before,.mark:after {
-  content:"";
-  position:absolute;
-  left:8px;
-  width:15px;
-  height:9px;
-  transform:skewY(-24deg);
-  border-radius:2px;
-}
-
-.mark:before {
-  top:8px;
-  background:#fff;
-}
-
-.mark:after {
-  top:16px;
-  background:#bad9ff;
-  box-shadow:0 -2px 0 #4278ef;
+  margin-bottom:32px;
 }
 
 #nav {
@@ -1250,11 +1203,7 @@ body[data-view=signin] main {
 }
 
 .architecture .brand {
-  gap:7px;
-}
-
-.architecture .mark {
-  margin-right:3px;
+  max-width:268px;
 }
 
 .arch-caption h2 {
@@ -1358,10 +1307,6 @@ body[data-view=signin] main {
   .workspace {
     margin-left:195px;
   }
-  .rail .brand {
-    gap:6px;
-    font-size:18px;
-  }
   .task-row,.table-head {
     grid-template-columns:minmax(110px,1.5fr) minmax(60px,.8fr) 80px auto;
     gap:8px;
@@ -1383,11 +1328,13 @@ body[data-view=signin] main {
     width:auto;
     padding:13px 18px 0;
     display:grid;
-    grid-template-columns:1fr auto;
+    grid-template-columns:minmax(0,1fr) auto;
     gap:12px;
   }
   .rail>.brand {
     margin:0;
+    max-width:204px;
+    align-self:center;
   }
   .workspace {
     margin:0;
@@ -1575,6 +1522,10 @@ body[data-view=signin] main {
   .architecture {
     min-height:0;
     padding:17px 22px;
+  }
+  .architecture .brand {
+    max-width:225px;
+    align-self:center;
   }
   .arch-caption,.rack {
     display:none;
@@ -1814,8 +1765,11 @@ dialog:has(.run-log) {
   #account b {
     max-width:85px;
   }
-  .rail .brand {
-    font-size:17px;
+}
+
+@media(max-width:370px) {
+  #account b {
+    max-width:52px;
   }
 }
 
