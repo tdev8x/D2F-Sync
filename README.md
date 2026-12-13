@@ -1,67 +1,48 @@
+<div align="center">
+
 # D2F-Sync
 
-[![Giấy phép GNU AGPL v3](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+**Docker to Filen Sync** · [TDev Team](https://tdev.ovh)
 
-**Docker to Filen Sync - TDev Team**
+Sao lưu dữ liệu Docker trên Ubuntu, đặt lịch đồng bộ và khôi phục thử từ giao diện tiếng Việt.
 
-Sao lưu và khôi phục dữ liệu Docker trên Ubuntu qua WebUI tiếng Việt. Hỗ trợ Filen, S3, WebDAV, SFTP, Local và Crypt qua Rclone.
+[Cài từ GitHub](#cài-từ-github) · [Bản sao đầu tiên](#hướng-dẫn-sử-dụng) · [Khôi phục](#khôi-phục-dữ-liệu) · [Tải D2F Decrypt](https://github.com/tdev8x/D2F-Sync/releases/tag/decrypt-v1.0.0)
 
-**Giải mã ngoại tuyến** · [Tải D2F Decrypt cho Windows và Linux](https://github.com/tdev8x/D2F-Sync/releases/tag/decrypt-v1.0.0) · [Mã nguồn](app/d2f_decrypt.py) · [Tự tạo tệp .exe](docs/decrypt.md#windows-x64)
+</div>
 
 <p align="center">
   <img src="docs/images/tong-quan.png" width="960" alt="Tổng quan các tác vụ, lịch chạy và kết quả sao lưu trong bảy ngày với dữ liệu mẫu">
 </p>
 
-*Giao diện quản lý tác vụ với dữ liệu minh họa.*
+<p align="center"><sub>Màn hình tổng quan với dữ liệu mẫu trong bảy ngày.</sub></p>
 
-<details>
-<summary><strong>Mở bản sao bằng 7-Zip và giải mã ngoại tuyến</strong></summary>
+D2F-Sync giúp bạn chọn dữ liệu cần giữ, sao lưu theo lịch và kiểm tra xem bản sao có thể dùng để phục hồi hay không. Bạn có thể lưu trên máy chủ, gửi sang kho khác qua Rclone hoặc dùng cả hai.
 
-Trong **Tác vụ → Nơi lưu → Định dạng bản sao**, chọn **7-Zip · .7z có mật khẩu**. Tạo mật khẩu 14–96 ký tự hoặc chọn mật khẩu đã lưu. Các lần sao lưu tiếp theo tạo từng tệp `.7z` với tên bên trong được mã hóa. Mở bằng 7-Zip, nhập mật khẩu và mở tiếp `data.tar.gz` để lấy dữ liệu. Mỗi gói cần một thư mục giải nén riêng. Để duy trì quyền tệp và metadata Linux, dùng chức năng khôi phục của D2F-Sync. Xuất lại gói kết nối và khóa sau khi tạo mật khẩu.
+| Công việc | D2F-Sync hỗ trợ |
+| --- | --- |
+| Chọn nguồn | Thư mục, Docker volume, dữ liệu gắn vào container, tệp Compose và bản xuất PostgreSQL, MariaDB hoặc Redis. |
+| Chọn nơi lưu | Filen, S3, WebDAV, SFTP, Local và Crypt qua Rclone. |
+| Tự động hóa | Đặt lịch theo múi giờ, xem trước ba lần chạy tiếp theo và theo dõi tiến độ từng phiên. |
+| Bảo vệ dữ liệu | Tạo gói 7-Zip có mật khẩu hoặc mã hóa tệp bằng AES-256-GCM. Xác minh chữ ký và mã SHA-256. |
+| Khôi phục | Quét kho, xem trước kế hoạch, xuất sang thư mục riêng và diễn tập ứng dụng trước khi chuyển dịch vụ. |
 
-**Khôi phục → Quét kho** hiển thị tên tác vụ, ngày giờ, máy nguồn, kho, dung lượng, số gói và kiểu mã hóa. Đường dẫn thật vẫn có trong **Thông tin kỹ thuật**.
-
-Với `.tar.gz.enc`, vào **Khôi phục → Giải mã ngoại tuyến**, chọn bản dành cho máy dùng để mở tệp. Trên Windows x64, nhấp đúp **D2F-Decrypt.exe**. Trên Linux desktop x64 hoặc ARM64, giải nén gói tải về rồi mở **D2F-Decrypt**. Các bản chạy sẵn có giao diện tiếng Việt và không cần cài Python.
-
-1. Đặt `manifest.json` cùng thư mục với các tệp `.tar.gz.enc` của cùng một phiên. Bấm **Chọn tệp**.
-2. Nhập mật khẩu tạo khóa nếu công cụ nhận dạng được khóa `pp2-`. Nếu được yêu cầu dùng gói khóa, chọn `rclone-v2-keys.txt` và nhập mật khẩu đã đặt khi xuất gói.
-3. Bấm **Giải mã → Mở thư mục**. Tệp `.tar.gz` nằm trong thư mục `Da-giai-ma` cạnh bản sao, trừ khi bạn chọn nơi lưu khác. Hãy bảo vệ tệp đã giải mã và lưu gói khóa ở nơi riêng.
-
-**Dành cho quản trị viên** · WebUI hiển thị những bản chạy sẵn có trong `runtime/downloads/` hoặc thư mục đặt bằng `D2F_DOWNLOADS_DIR`. Chỉ đặt các tệp từ bản dựng tin cậy tại đây. Thư mục được gắn chỉ đọc vào dịch vụ web. Mã nguồn Git không chứa các tệp thực thi. [Hướng dẫn đóng gói](docs/decrypt.md).
-
-Trên máy chủ không có giao diện, có thể dùng [mã nguồn](app/d2f_decrypt.py) với Python 3 và thư viện `cryptography`.
-
-```bash
-python3 d2f_decrypt.py --bundle rclone-v2-keys.txt -o ket-qua data-1.tar.gz.enc
-tar -tzf ket-qua/data-1.tar.gz
-```
-
-Gói khóa được xuất ở **Quản trị → Xuất kết nối và khóa**. Dùng mật khẩu mở gói và gói chứa đúng khóa lưu trữ hoặc khóa riêng X25519. Riêng khóa `pp2-`, có thể thay `--bundle rclone-v2-keys.txt` bằng `--manifest manifest.json` và nhập mật khẩu tạo khóa. Khóa `pp-` đời trước cần gói khôi phục. Công cụ kiểm tra xác thực AES-GCM trước khi xuất tệp, giữ nguyên bản mã và từ chối ghi đè.
-
-</details>
+> **Khi bạn chọn container**, D2F-Sync sao lưu dữ liệu trên các mount được hỗ trợ. Hãy giữ thêm tệp Compose, thông tin phiên bản image và các cấu hình cần thiết để dựng lại ứng dụng.
 
 ## Cài từ GitHub
 
-Trên máy Ubuntu đã có Docker Engine và Docker Compose v2, kiểm tra các đường dẫn nguồn và đích ở phần cài đặt trước khi chạy trình cài.
+Chuẩn bị máy Ubuntu có Git, Docker Engine và Docker Compose v2 hỗ trợ `up --wait`. Cài từ mã nguồn cần Internet để dựng image. Dùng thư mục cài đặt nằm ngoài vùng dữ liệu cần sao lưu.
+
+### 1. Lấy mã nguồn
 
 ```bash
 git clone https://github.com/tdev8x/D2F-Sync.git
 cd D2F-Sync
-sudo bash install.sh
 ```
 
-Mở mục **Hướng dẫn** trong WebUI để tra cứu các bước kết nối, sao lưu và phục hồi.
-
-Bộ cài chạy WebUI tiếng Việt, worker sao lưu, danh mục Docker và gateway đọc danh mục. WebUI lắng nghe trên loopback cổng 8788. Bản phát hành thử dùng image `local/rclone-backup:2-dev`.
-
-## Hướng dẫn sử dụng
-
 <details>
-<summary><strong>Cài đặt và đăng nhập lần đầu</strong></summary>
+<summary><strong>Nếu dùng bộ cài ngoại tuyến</strong></summary>
 
-Cần Docker Engine và Docker Compose v2 có `up --wait`. Giải nén bộ cài vào thư mục riêng ngoài vùng sao lưu. Khi dùng bộ cài offline, lưu image nén đúng kiến trúc cùng thư mục với `install.sh`. Cài từ mã nguồn sẽ cần mạng để build image.
-
-Ví dụ giải nén bộ cài ARM64 từ thư mục chứa gói phát hành và SHA256SUMS. Thay `arm64` bằng `amd64` trên máy x86-64. Gói Ubuntu đã chứa cả image nén.
+Thay bước clone bằng các lệnh sau trong thư mục chứa gói Ubuntu và `SHA256SUMS`. Ví dụ dùng ARM64. Với máy x86-64, thay `arm64` bằng `amd64`. Chỉ giải nén sau khi kiểm tra đúng mã của gói cần dùng.
 
 ```bash
 sha256sum --ignore-missing -c SHA256SUMS
@@ -70,6 +51,25 @@ tar -xzf rclone-backup-v2-ubuntu-arm64.tar.gz -C rclone-v2
 cd rclone-v2
 ```
 
+Gói Ubuntu chứa image nén. Giữ tệp image đúng kiến trúc cạnh `install.sh` để trình cài nhận diện.
+
+</details>
+
+### 2. Kiểm tra đường dẫn và khởi động
+
+Trình cài tạo `.env` nếu tệp chưa tồn tại. Kiểm tra các giá trị mặc định trước khi chạy, nhất là trên máy đã có dữ liệu.
+
+| Biến | Mặc định | Mục đích |
+| --- | --- | --- |
+| `SOURCE_ROOT` | `/srv` | Thư mục nguồn đã có trên máy chủ |
+| `VOLUME_ROOT` | `<DockerRootDir>/volumes` | Docker volume dùng trình điều khiển local |
+| `BACKUP_ROOT` | `/var/backups/rclone-v2` | Kho bản sao cục bộ |
+| `RESTORE_ROOT` | `/var/lib/rclone-restore-v2` | Thư mục xuất dữ liệu khôi phục |
+| `PORT` | `8788` | Cổng giao diện trên `127.0.0.1` |
+
+> [!IMPORTANT]
+> Dùng các đường dẫn tuyệt đối, tách biệt và không lồng nhau. Trình cài đặt chủ sở hữu của `BACKUP_ROOT` và `RESTORE_ROOT` thành `root:root` với quyền `700`, kể cả khi hai thư mục đã tồn tại. Chỉ dùng thư mục dành riêng cho D2F-Sync.
+
 ```bash
 sudo bash install.sh
 sudo docker compose ps
@@ -77,13 +77,55 @@ curl -fsS http://127.0.0.1:8788/health/ready
 sudo cat runtime/web/setup-token
 ```
 
-Từ máy cá nhân, mở SSH tunnel bằng `ssh -L 8788:127.0.0.1:8788 user@may-ubuntu` rồi truy cập `http://127.0.0.1:8788`. Lần đầu, nhập mã thiết lập và tự chọn tên quản trị cùng mật khẩu từ 12 ký tự. Mã có hạn 24 giờ và được tiêu thụ sau khi tạo tài khoản. Nếu chưa có tài khoản và mã đã hết hạn, dừng web, di chuyển tệp token cũ sang vị trí riêng rồi khởi động web để cấp lại. Bản cài mới không cấp sẵn user hoặc mật khẩu.
+Trình cài khởi động giao diện web, tiến trình sao lưu và các dịch vụ đọc danh mục Docker. Image ứng dụng mang tên `local/rclone-backup:2-dev`. Sau khi sửa `.env`, chạy lại `sudo bash install.sh` khi không có tác vụ đang chạy.
+
+### 3. Đăng nhập lần đầu
+
+Từ máy cá nhân, thay `user@may-ubuntu` bằng tài khoản SSH và địa chỉ máy chủ. Giữ cửa sổ này mở trong lúc sử dụng.
+
+```bash
+ssh -N -L 8788:127.0.0.1:8788 user@may-ubuntu
+```
+
+Mở [D2F-Sync trên máy cá nhân](http://127.0.0.1:8788), nhập mã thiết lập vừa đọc trên máy chủ rồi đặt tên quản trị và mật khẩu từ 12 ký tự. Mã có hiệu lực **24 giờ** và chỉ dùng một lần.
+
+<details>
+<summary><strong>Màn hình đăng nhập và cách xử lý lỗi cài đặt</strong></summary>
 
 <p align="center">
   <img src="docs/images/dang-nhap.png" width="760" alt="Màn hình đăng nhập D2F-Sync">
 </p>
 
-Trình cài tạo `.env` nếu tệp chưa có. `SOURCE_ROOT` mặc định là `/srv`, `VOLUME_ROOT` lấy từ DockerRootDir, `BACKUP_ROOT` là `/var/backups/rclone-v2` và `RESTORE_ROOT` là `/var/lib/rclone-restore-v2`. Chọn các đường dẫn tuyệt đối riêng biệt. Tạo sẵn thư mục nguồn. Sau khi sửa `.env` chạy lại trình cài. Hỗ trợ volume driver local và bind nằm trong SOURCE_ROOT. Các mount từ plugin, Docker rootless và filesystem mạng cần kiểm thử riêng. **Quan trọng:** `BACKUP_ROOT` và `RESTORE_ROOT` phải thuộc `root` (worker chạy root nhưng `cap_drop: ALL` nên thiếu `CAP_DAC_OVERRIDE`, không ghi được vào thư mục của user thường). `install.sh` tự `chown root:root` hai thư mục này kể cả khi chúng đã tồn tại; không đổi chủ sang user thường, nếu không backup/restore sẽ báo `PermissionError`. Nếu gặp lỗi này, chạy lại `sudo bash install.sh` hoặc `sudo chown root:root <BACKUP_ROOT> <RESTORE_ROOT>`.
+- **Mã hết hạn trước khi tạo tài khoản** — Dừng dịch vụ `web`, chuyển tệp `runtime/web/setup-token` cũ tới nơi riêng rồi khởi động lại `web` để cấp mã mới. Khi đã có tài khoản, dùng thông tin đăng nhập đã tạo.
+- **Lỗi `PermissionError` khi ghi bản sao** — Kiểm tra chủ sở hữu của hai thư mục đích. Worker chạy bằng root với `cap_drop: ALL`. Sau khi kiểm tra đường dẫn, chạy lại `sudo bash install.sh` để khôi phục quyền.
+- **Thiếu nguồn dữ liệu** — Kiểm tra bind mount trong `SOURCE_ROOT` và volume local. Docker rootless, volume từ plugin và hệ thống tệp mạng cần được kiểm thử riêng.
+
+</details>
+
+## Hướng dẫn sử dụng
+
+### Tạo bản sao đầu tiên
+
+1. **Kết nối → Thêm kết nối**. Chọn kho lưu trữ. Với Filen, nhập email, mật khẩu và API key theo [hướng dẫn Rclone](https://rclone.org/filen/). Dùng **Kiểm tra quyền** trong một thư mục thử. Chỉ chọn thử ghi hoặc xóa khi bạn muốn kiểm tra các quyền đó.
+2. **Quản trị → Xuất kết nối và khóa**. Nếu cần mã hóa, hãy tạo khóa trước khi xuất. Đặt mật khẩu riêng từ 14 ký tự và cất gói khôi phục ngoài máy chủ. Xuất lại gói sau mỗi lần thêm hoặc đổi khóa.
+3. **Tác vụ → Tạo tác vụ**. Chọn nguồn, nơi lưu và định dạng bản sao. Với dữ liệu đang được ghi, dùng bản xuất nhất quán của cơ sở dữ liệu hoặc dừng dịch vụ đã được phép.
+4. **Chạy ngay → Lịch sử → Chi tiết**. Kiểm tra kết quả từng đích. Sau phiên đầu tiên, lưu khóa công khai và dấu vân tay từ **Khóa ký máy này** qua một kênh tin cậy.
+5. **Khôi phục → Quét kho**. Chọn bản vừa tạo và khôi phục thử vào thư mục riêng. Khi đã kiểm tra được dữ liệu, quay lại tác vụ, chọn múi giờ như `Asia/Ho_Chi_Minh` và xem ba lần chạy tiếp theo trước khi bật lịch.
+
+Mở **Hướng dẫn** trong giao diện để tra cứu từng thao tác.
+
+<details>
+<summary><strong>Đặt lịch và tìm đúng phiên sao lưu trong kho</strong></summary>
+
+<p align="center">
+  <img src="docs/images/lich-chay.png" width="480" alt="Cấu hình tác vụ chạy hằng ngày lúc 02 giờ 30 theo giờ Việt Nam">
+</p>
+
+Mỗi phiên nằm tại `<thư mục>/rclone-backup/v2/<host>/jobs/<job>/runs/<run>`. Ba phần `host`, `job` và `run` là mã định danh dạng hex. Để biết container nào đã được sao lưu, mở **Lịch sử → Chi tiết** hoặc đọc thông tin nguồn trong `manifest.json`.
+
+- `manifest.json` ghi nhận container, service, image, digest và mount. Các trường `job_name`, `local_folder` và `cloud_folder` cũng có trong `latest.json` cạnh `runs`.
+- Worker ghi các gói dữ liệu, kiểm tra nội dung, công bố manifest rồi ghi dấu `COMPLETE`. Với đích đám mây, worker dùng Rclone để đọc lại nội dung.
+- Kết nối **Local** trong giao diện dùng thư mục con `.remote-test/<tên remote>` bên trong `BACKUP_ROOT`.
 
 </details>
 
@@ -98,6 +140,8 @@ Trong **Tác vụ → Tạo tác vụ → Nguồn**, tìm theo tên hoặc đư�
 - **Database** liệt kê profile nguồn đã cấu hình trong **Quản trị → Profile database**. Cảnh báo dựa trên tên image và trạng thái container, có thể bỏ sót image tùy chỉnh. Dùng dump cho cơ sở dữ liệu đang chạy.
 
 Ở **Nơi lưu**, dùng **Duyệt nơi lưu** hoặc **Duyệt cloud** để chọn đích. **Tạo và chọn** tạo thư mục ngay. Một số dịch vụ cloud chỉ hiện thư mục sau khi có tệp.
+
+Khi cần diễn tập, thêm tệp Compose với đường dẫn tương đối trong `SOURCE_ROOT`. Chọn cả container có mount dữ liệu để ánh xạ service vào gói sao lưu.
 
 Để thêm dự án ngoài `SOURCE_ROOT`, tạo `compose.override.yaml` cạnh `compose.yaml` trên máy triển khai. Ví dụ dưới đây cấp quyền cho đúng một dự án.
 
@@ -119,40 +163,86 @@ Mỗi khóa trong `PROJECT_ROOTS` cần một mount riêng ở `/projects/<khóa
 </details>
 
 <details>
-<summary><strong>Tạo bản sao lưu đầu tiên và đặt lịch</strong></summary>
+<summary><strong>Chọn định dạng và quản lý khóa mã hóa</strong></summary>
 
-1. Mở **Kết nối → Thêm kết nối**. WebUI cung cấp Filen, S3, WebDAV, SFTP, Local và Crypt. Với Filen, điền email, mật khẩu và API key của tài khoản. Dùng **Kiểm tra quyền** trong một thư mục thử riêng. Các thao tác ghi và xóa chỉ diễn ra khi được chọn. [Tài liệu Filen của Rclone](https://rclone.org/filen/)
-2. Trong **Quản trị**, tạo khóa archive nếu cần mã hóa dữ liệu cả trên máy chủ. Xuất gói kết nối và khóa với mật khẩu riêng từ 14 ký tự, lưu gói ngoài host. Sau bản sao đầu tiên, lưu public key và fingerprint từ **Khóa ký máy này** qua một kênh tin cậy. **Xoay khóa archive** tạo một khóa AES-256-GCM mới cho các bản sao **về sau** trong khi vẫn giữ khóa cũ để giải mã các bản cũ (không cần mã hóa lại). **Ngừng khóa archive** gỡ một khóa khỏi vault (chặn nếu còn tác vụ đang dùng hoặc là khóa cuối); bản đã mã hóa bằng khóa bị ngừng sẽ không giải mã được, nên chỉ ngừng sau khi đã xuất gói khôi phục và xác nhận không còn cần. Mã hóa nội dung tệp (`.tar.gz.enc`) dùng đúng khóa archive chọn trong tác vụ; đây là mã hóa tệp, tách biệt với mã hóa đường truyền của rclone/Filen. Ngoài khóa đối xứng trong vault, V2 hỗ trợ hai kiểu mã hóa nội dung khác: **khóa công khai (X25519)** — tạo ở *Quản trị → Tạo khóa công khai*, chọn trong tác vụ ở ô "Mã hóa bằng khóa công khai"; archive/manifest được mã hóa tới khóa công khai, khóa riêng nằm trong vault và **bộ khôi phục**, nên máy mới chỉ cần nhập gói khôi phục là giải mã được (mạnh nhất cho disaster recovery); và **khóa tạo từ mật khẩu** (*Quản trị → Tạo khóa từ mật khẩu*) — suy ra khóa 256-bit bằng scrypt, lưu trong vault kèm bộ khôi phục để lịch chạy tự động vẫn dùng được. Danh sách khóa công khai xem ở *Quản trị → Khóa công khai*.
-3. Chọn **Tác vụ → Tạo tác vụ**. Chọn thư mục, container, volume hoặc profile DB, thư mục local, remote và thư mục cloud. Chọn khóa archive cho tác vụ. Đặt múi giờ IANA và xem ba lần chạy kế tiếp trước khi bật lịch. Chọn **Chạy ngay** rồi xem **Lịch sử → Chi tiết**.
-4. Thêm tệp Compose tương đối trong SOURCE_ROOT nếu cần cấu hình ứng dụng để diễn tập. Chọn cả container có mount dữ liệu để ánh xạ service vào archive. Những nguồn đang được ứng dụng ghi cần dump nhất quán hoặc dừng dịch vụ đã duyệt.
+| Lựa chọn | Cách sử dụng |
+| --- | --- |
+| 7-Zip có mật khẩu | Vào **Tác vụ → Nơi lưu → Định dạng bản sao**. Chọn mật khẩu đã lưu hoặc tạo mật khẩu 14–96 ký tự. Tên tệp bên trong gói cũng được mã hóa. |
+| Khóa archive | Tạo khóa trong **Quản trị** rồi chọn trong tác vụ. Dữ liệu được mã hóa ngay trên tệp `.tar.gz.enc` bằng AES-256-GCM. Manifest được ký Ed25519 và bảo vệ bằng khóa. |
+| Khóa công khai X25519 | Chọn **Quản trị → Tạo khóa công khai** rồi chọn khóa trong tác vụ. Khóa riêng nằm trong kho khóa và gói khôi phục. |
+| Khóa từ mật khẩu | Chọn **Quản trị → Tạo khóa từ mật khẩu**. D2F-Sync dùng scrypt để tạo khóa 256 bit và lưu khóa để tác vụ theo lịch có thể chạy tự động. |
 
-<p align="center">
-  <img src="docs/images/lich-chay.png" width="480" alt="Cấu hình tác vụ chạy hằng ngày lúc 02 giờ 30 theo giờ Việt Nam">
-</p>
+**Xoay khóa archive** tạo khóa mới cho các bản sao tiếp theo và giữ khóa cũ để đọc dữ liệu trước đó. **Ngừng khóa archive** gỡ khóa khỏi kho khóa. Hệ thống chặn thao tác nếu tác vụ còn dùng khóa hoặc đây là khóa cuối cùng.
 
-Mỗi bản nằm ở `<thư mục>/rclone-backup/v2/<host>/jobs/<job>/runs/<run>`. `<host>`, `<job>`, `<run>` là **định danh dạng hex**, không phải mã băm hay mã hóa, và **không cho biết đã backup container nào**. Danh tính nguồn (tên container, service, image, image_digest, mount) nằm trong `manifest.json` của thư mục run: xem **Lịch sử → Chi tiết** trong WebUI hoặc đọc `manifest.json`. Khi tác vụ chọn khóa archive, mỗi archive có đuôi `.tar.gz.enc` — đây là **mã hóa nội dung (AES-256-GCM) ngay trên tệp**, không chỉ là mã hóa đường truyền; `manifest.json` cũng được ký Ed25519 và gói bằng khóa. Worker lưu archive trước, kiểm dữ liệu, công bố manifest và cuối cùng là COMPLETE. Khi có cloud, worker đọc lại nội dung bằng Rclone. Local backend của WebUI dùng vùng con `.remote-test/<tên remote>` trong BACKUP_ROOT. `manifest.json` (và `latest.json` cạnh `runs`) có thêm `job_name`, `local_folder`, `cloud_folder` để mở thư mục là biết ngay backup thuộc tác vụ nào và thư mục đích nào, không cần tra ngược.
+Trước khi ngừng khóa, xuất gói khôi phục và thử mở một bản cũ. Mất khóa cần thiết có thể khiến bạn không đọc lại được dữ liệu.
+
+</details>
+
+## Khôi phục dữ liệu
+
+Chọn **Khôi phục → Quét kho** để xem tên tác vụ, thời điểm sao lưu, máy nguồn, kho, dung lượng, số gói và kiểu mã hóa. Mở **Thông tin kỹ thuật** để kiểm tra đường dẫn thật.
+
+| Bạn cần làm gì? | Công cụ phù hợp |
+| --- | --- |
+| Khôi phục thư mục kèm quyền và thông tin tệp Linux | Dùng **Khôi phục → Xem trước** trong D2F-Sync. Chọn thư mục mới trong `RESTORE_ROOT`. |
+| Lấy tệp từ gói `.7z` | Dùng 7-Zip, nhập mật khẩu rồi mở tiếp `data.tar.gz`. Giải nén mỗi gói vào một thư mục riêng. |
+| Mở `.tar.gz.enc` trên máy khác | Dùng [D2F Decrypt cho Windows và Linux](https://github.com/tdev8x/D2F-Sync/releases/tag/decrypt-v1.0.0) cùng manifest hoặc gói khóa phù hợp. |
+| Dựng lại dịch vụ Docker | Khôi phục sang vùng riêng, kiểm tra dữ liệu và diễn tập ứng dụng trước khi chuyển lưu lượng. |
+
+<details>
+<summary><strong>Giải mã ngoại tuyến bằng D2F Decrypt</strong></summary>
+
+Trong **Khôi phục → Giải mã ngoại tuyến**, chọn bản phù hợp với máy mở tệp. Trên Windows x64, mở **D2F-Decrypt.exe**. Trên Linux desktop x64 hoặc ARM64, giải nén gói tải về rồi mở **D2F-Decrypt**. Các bản dựng sẵn có giao diện tiếng Việt và không yêu cầu cài Python.
+
+1. Đặt `manifest.json` cùng thư mục với các tệp `.tar.gz.enc` của cùng một phiên. Bấm **Chọn tệp**.
+2. Nhập mật khẩu tạo khóa nếu công cụ nhận dạng được khóa `pp2-`. Nếu được yêu cầu dùng gói khóa, chọn `rclone-v2-keys.txt` và nhập mật khẩu đã đặt khi xuất gói.
+3. Bấm **Giải mã → Mở thư mục**. Tệp `.tar.gz` nằm trong thư mục `Da-giai-ma` cạnh bản sao, trừ khi bạn chọn nơi lưu khác. Hãy bảo vệ tệp đã giải mã và lưu gói khóa ở nơi riêng.
+
+**Dùng dòng lệnh**
+
+Trên máy có Python 3 và thư viện `cryptography`, đặt [d2f_decrypt.py](app/d2f_decrypt.py) cùng các tệp cần xử lý. Ví dụ này xuất dữ liệu vào `ket-qua` rồi liệt kê nội dung gói đã giải mã.
+
+```bash
+python3 d2f_decrypt.py --bundle rclone-v2-keys.txt -o ket-qua data-1.tar.gz.enc
+tar -tzf ket-qua/data-1.tar.gz
+```
+
+Gói khóa được xuất ở **Quản trị → Xuất kết nối và khóa**. Hãy chọn gói chứa đúng khóa lưu trữ hoặc khóa riêng X25519 và nhập mật khẩu của gói. Riêng khóa `pp2-`, có thể thay `--bundle rclone-v2-keys.txt` bằng `--manifest manifest.json` và nhập mật khẩu tạo khóa. Khóa `pp-` đời trước cần gói khôi phục. Công cụ kiểm tra xác thực AES-GCM trước khi xuất tệp, giữ nguyên bản mã và từ chối ghi đè.
+
+**Phân phối công cụ trong WebUI**
+
+Giao diện liệt kê các tệp trong `runtime/downloads/` hoặc thư mục do `D2F_DOWNLOADS_DIR` chỉ định. Thư mục này được gắn chỉ đọc vào dịch vụ web. Chỉ dùng tệp từ nguồn tin cậy. Xem [hướng dẫn dựng bản Windows](docs/decrypt.md#windows-x64) và [Linux](docs/decrypt.md). Kho Git không chứa tệp thực thi.
 
 </details>
 
 <details>
-<summary><strong>Cơ sở dữ liệu và khôi phục trên máy mới</strong></summary>
+<summary><strong>Khôi phục trên máy mới và nạp cơ sở dữ liệu</strong></summary>
 
-- Trong **Quản trị → Profile database**, tạo riêng profile nguồn và profile đích phục hồi. Cấp quyền đọc/dump ở nguồn. Tài khoản đích PostgreSQL hoặc MariaDB cần đủ quyền tạo database mới và nạp dump trên server diễn tập. Worker phải truy cập được host và port của profile. PostgreSQL yêu cầu major của nguồn khớp với pg_dump trong image. Lần thử local dùng PostgreSQL 18 và MariaDB 11.
-- Cài stack độc lập, tạo quản trị mới, nhập bộ khóa/remote, ghim public key máy nguồn sau khi đối chiếu fingerprint. Tạo lại profile DB đích. Mở **Khôi phục**, chọn thư mục kho cần quét, mở **Xem trước**, chọn thư mục mới và profile đích. Bản đã ký bằng khóa tin cậy là điều kiện để nạp database hoặc tạo volume.
-- SQL được nạp vào database mới có tên `rbv2_<id>`. Redis nạp RDB vào tiến trình cô lập, kiểm tra rồi dừng và giữ RDB trong thư mục xuất. Kiểm tra ứng dụng, quyền SQL và secret trước khi chuyển dịch vụ thật.
-- Mặc định xuất tệp vào RESTORE_ROOT. Chế độ merge/replace chỉ áp dụng cho thư mục xuất do V2 quản lý. Worker giữ thư mục rollback khi đổi chỗ thành công. Kiểm tra kết quả và giữ thư mục cũ đến khi hoàn thành nghiệm thu.
-- Mã hóa sử dụng tmpfs cho dump trung gian và archive giải mã trước khi giải nén. Đặt `WORKER_TMP_SIZE` đủ cho dump/đầu vào giải mã lớn nhất, `WORKER_MEMORY` lớn hơn tmpfs cộng bộ nhớ chạy thực tế. Mặc định tương ứng 512 MiB và 2 GiB. Trên đĩa restore cần chỗ cho tải xuống, dữ liệu đã giải nén và bản diễn tập. Kiểm tra dung lượng tại **Quản trị → Sức khỏe hệ thống**.
+1. **Chuẩn bị máy đích.** Cài một bộ D2F-Sync độc lập, tạo quản trị viên và nhập gói kết nối cùng khóa. Đối chiếu dấu vân tay trước khi ghim khóa công khai của máy nguồn. Việc nạp cơ sở dữ liệu hoặc tạo volume yêu cầu bản sao có chữ ký tin cậy.
+2. **Khai báo kết nối.** Vào **Quản trị → Profile database**, tạo riêng hồ sơ nguồn và đích. Cấp quyền đọc và xuất dữ liệu cho nguồn. Tài khoản đích PostgreSQL hoặc MariaDB cần quyền tạo cơ sở dữ liệu mới và nạp bản xuất. Kiểm tra worker kết nối được tới máy và cổng đã khai báo.
+3. **Kiểm tra phiên bản.** Với PostgreSQL, phiên bản chính của máy nguồn phải khớp với `pg_dump` trong image. Môi trường thử cục bộ từng dùng PostgreSQL 18 và MariaDB 11.
+4. **Xem trước.** Trong **Khôi phục**, quét kho, chọn phiên, thư mục mới và hồ sơ đích. Đọc kế hoạch trước khi xác nhận.
 
 <p align="center">
   <img src="docs/images/khoi-phuc.png" width="450" alt="Kế hoạch khôi phục sang thư mục mới sau khi xác minh chữ ký">
 </p>
+
+| Dữ liệu | Kết quả cần kiểm tra |
+| --- | --- |
+| PostgreSQL và MariaDB | SQL được nạp vào cơ sở dữ liệu mới tên `rbv2_<id>`. Kiểm tra dữ liệu, quyền SQL và cấu hình kết nối của ứng dụng. |
+| Redis | D2F-Sync nạp RDB trong tiến trình cô lập, kiểm tra rồi dừng tiến trình. Tệp RDB nằm trong thư mục xuất. |
+| Tệp và thư mục | Dữ liệu được xuất vào `RESTORE_ROOT`. Chỉ dùng merge hoặc replace với thư mục do V2 quản lý. Giữ thư mục rollback cho đến khi nghiệm thu xong. |
+
+**Dung lượng tạm.** Worker dùng tmpfs cho bản xuất trung gian và gói đã giải mã. Đặt `WORKER_TMP_SIZE` đủ cho tệp lớn nhất và `WORKER_MEMORY` lớn hơn phần tmpfs cộng bộ nhớ đang dùng. Mặc định lần lượt là 512 MiB và 2 GiB. Chừa dung lượng đĩa cho tệp tải về, dữ liệu giải nén và bản diễn tập.
 
 </details>
 
 <details>
 <summary><strong>Docker volume và diễn tập ứng dụng</strong></summary>
 
-Bật Controller khi cần dừng container trong lúc đóng gói hoặc tạo volume đích mới. Trong **Quản trị → Quyền dừng container**, chọn container, nhập mật khẩu quản trị và bấm **Cấp quyền dừng** hoặc **Thu hồi quyền dừng**. Sau đó chọn nguồn loại **Container** và bật **Dừng container đã chọn khi đóng gói** trong tác vụ. Controller lưu quyết định theo ID đầy đủ trong `runtime/control/web-permissions.json`. Container được tạo lại có ID mới và cần xét quyền lại. Quyết định trên WebUI được ưu tiên so với nhãn `backup.v2.allow-stop=true`. Nếu có `runtime/control/approved.json`, ID phải nằm trong danh sách này. Khi thu hồi quyền giữa phiên, Controller vẫn khởi động lại container mà phiên đã dừng.
+Bật Controller khi cần dừng container trong lúc đóng gói hoặc tạo volume đích mới. Trong **Quản trị → Quyền dừng container**, chọn container, nhập mật khẩu quản trị và bấm **Cấp quyền dừng** hoặc **Thu hồi quyền dừng**. Sau đó chọn nguồn loại **Container** và bật **Dừng container đã chọn khi đóng gói** trong tác vụ.
+
+Controller lưu quyết định theo ID đầy đủ trong `runtime/control/web-permissions.json`. Container được tạo lại có ID mới và cần xét quyền lại. Quyết định trên WebUI được ưu tiên so với nhãn `backup.v2.allow-stop=true`. Nếu có `runtime/control/approved.json`, ID phải nằm trong danh sách này. Khi thu hồi quyền giữa phiên, Controller vẫn khởi động lại container mà phiên đã dừng.
 
 ```bash
 sudo docker compose -f compose.yaml -f compose.controller.yaml up -d --pull never
@@ -171,12 +261,16 @@ Mỗi service cần healthcheck của image hoặc `--tcp SERVICE=PORT`. Có th�
 
 </details>
 
+## Vận hành và bảo trì
+
 <details>
 <summary><strong>Chính sách giữ bản và bảo trì kho</strong></summary>
 
-**Quản trị → Chính sách giữ bản** hiển thị danh sách dự kiến trước khi áp dụng. Cần có lần khôi phục đã xác minh ở chính đích đó. Bản bị loại được đưa vào `.quarantine/<run>` cạnh `runs`. Mở **Kho cách ly** để kiểm tra chữ ký và đưa bản về vị trí cũ.
+**Quản trị → Chính sách giữ bản** hiển thị danh sách dự kiến trước khi áp dụng. Chỉ áp dụng sau khi đã khôi phục thử thành công tại chính đích đó. Bản bị loại được đưa vào `.quarantine/<run>` cạnh `runs`. Mở **Kho cách ly** để kiểm tra chữ ký và đưa bản về vị trí cũ.
 
-Trên thẻ tác vụ, chọn **Bảo trì kho** để đặt chu kỳ, số giờ giữ bản dở và số ngày giữ bản cách ly. Giá trị 0 tắt tùy chọn tương ứng. **Chỉ xác minh ngay** đọc lại archive ở local và remote, kiểm tra chữ ký và SHA-256. Xem kết quả từng đích trong **Lịch sử → Chi tiết**. Khi bật lịch và TTL, worker chỉ dọn đường dẫn có biên nhận V2 thuộc tác vụ. Kho cách ly cần một bản còn lại tại cùng đích đã phục hồi thử và vượt kiểm tra hiện tại. Lỗi xác minh chặn dọn tại đích lỗi. Lần xác minh cloud cần tải archive về và dùng dung lượng tạm.
+Trên thẻ tác vụ, chọn **Bảo trì kho** để đặt chu kỳ, số giờ giữ bản dở và số ngày giữ bản cách ly. Giá trị 0 tắt tùy chọn tương ứng. **Chỉ xác minh ngay** đọc lại archive ở local và remote, kiểm tra chữ ký và SHA-256. Xem kết quả từng đích trong **Lịch sử → Chi tiết**. Khi bật lịch và TTL, worker chỉ dọn đường dẫn có biên nhận V2 thuộc tác vụ. Kho cách ly cần một bản còn lại tại cùng đích đã phục hồi thử và vượt kiểm tra hiện tại.
+
+Lỗi xác minh chặn dọn tại đích lỗi. Lần xác minh cloud cần tải archive về và dùng dung lượng tạm.
 
 Mở **Quản trị → Sức khỏe hệ thống** để kiểm tra dung lượng trước khi xác minh kho.
 
@@ -191,14 +285,30 @@ Mở **Quản trị → Sức khỏe hệ thống** để kiểm tra dung lượ
 
 Chạy trên Docker host quản lý workload bằng cùng tài khoản và thư mục trạng thái cho cả giao dịch. Service cần đúng một container healthy, nhãn `backup.v2.allow-cutover=true`, healthcheck phản ánh khả năng phục vụ và cổng host cố định nếu có publish. Trước khi chuyển, dừng ghi ở tầng ứng dụng và xác nhận thời điểm dữ liệu phục hồi. Bản cũ và bản mới có thể phát sinh dữ liệu khác nhau sau khi mở ghi.
 
+Chạy lệnh chuyển trên máy chủ quản lý dịch vụ. Thay tên dự án, tên dịch vụ, tệp Compose và đường dẫn trong ví dụ bằng giá trị thực.
+
 ```bash
 sudo python3 cutover.py switch --project myapp --service db -f /srv/myapp/compose.yaml \
   --restore /var/lib/rclone-restore-v2/ban-thu --bind /var/lib/app=data-1
+```
+
+Kiểm tra trạng thái và xác minh ứng dụng trước khi mở ghi trở lại.
+
+```bash
 sudo python3 cutover.py status --project myapp --service db
+```
+
+**Chỉ chạy lệnh sau khi cần quay lại cấu hình cũ.**
+
+```bash
 sudo python3 cutover.py rollback --project myapp --service db
 ```
 
-Thay `--bind` bằng `--volume /var/lib/app=TEN_VOLUME_DA_PHUC_HOI` khi dùng volume do controller cấp. Công cụ sao chép bind từ bản xuất đã tin cậy, lưu cấu hình trước/sau, tạo lại đúng service bằng image đang dùng và chờ healthcheck. Khi chuyển thất bại, công cụ khôi phục cấu hình và mount trước đó. Sau mất điện trong giao dịch, chạy `cutover.py recover` với cùng project và service để tiếp tục rollback. Thư mục `--state-dir` mặc định là `~/.local/state/rclone-backup-v2`, chứa snapshot cấu hình có thể có secret và dữ liệu bind đang sử dụng. Giữ thư mục này suốt vòng đời dịch vụ. Cutover từng service có thời gian gián đoạn. Việc mở ghi và kiểm tra nghiệp vụ sau chuyển do người vận hành thực hiện.
+Thay `--bind` bằng `--volume /var/lib/app=TEN_VOLUME_DA_PHUC_HOI` khi dùng volume do controller cấp. Công cụ sao chép bind từ bản xuất đã tin cậy, lưu cấu hình trước/sau, tạo lại đúng service bằng image đang dùng và chờ healthcheck.
+
+Khi chuyển thất bại, công cụ khôi phục cấu hình và mount trước đó. Sau mất điện trong giao dịch, chạy `cutover.py recover` với cùng project và service để tiếp tục rollback.
+
+Thư mục `--state-dir` mặc định là `~/.local/state/rclone-backup-v2`, chứa snapshot cấu hình có thể có secret và dữ liệu bind đang sử dụng. Giữ thư mục này suốt vòng đời dịch vụ. Cutover từng service có thời gian gián đoạn. Việc mở ghi và kiểm tra nghiệp vụ sau chuyển do người vận hành thực hiện.
 
 </details>
 
@@ -227,24 +337,35 @@ Kiểm tra lại nguồn và quyền quản trị trước khi bật các lịch
 
 </details>
 
-<details>
-<summary><strong>Kiểm thử trên máy cục bộ</strong></summary>
+## Kiểm thử và phát triển
 
-Từ thư mục gốc của dự án trên host có Linux Docker Engine, chạy bộ test bằng lệnh sau. Bộ test tạo các Compose project và Docker volume riêng cho fixture. Lần đầu cần tải các image database.
+<details>
+<summary><strong>Chạy bộ kiểm thử trên máy Linux có Docker Engine</strong></summary>
+
+Từ thư mục gốc của dự án, chạy các lệnh sau trong môi trường thử riêng. Bộ kiểm thử tạo dự án Compose và volume riêng, đồng thời cần tải image cơ sở dữ liệu ở lần chạy đầu.
 
 ```bash
 bash tests/local.sh
 python3 tests/rehearsal.py
 ```
 
-`tests/e2e.py` kiểm tra login, CSRF, quyền, lịch, sao lưu, xác minh, khôi phục file/Compose và retention. `tests/recovery.py` diễn tập hai bộ runtime độc lập và ba hệ database qua API sản phẩm. `tests/restart.py` kiểm tra khởi động lại worker và khóa sau gián đoạn. `tests/browser.mjs` dùng Playwright trên một stack thử mới, cần TEST_URL và SETUP_TOKEN của stack đó.
+| Tệp | Phạm vi kiểm tra |
+| --- | --- |
+| [tests/e2e.py](tests/e2e.py) | Đăng nhập, CSRF, quyền, lịch, sao lưu, xác minh, khôi phục tệp và Compose, chính sách giữ bản. |
+| [tests/recovery.py](tests/recovery.py) | Khôi phục giữa hai môi trường độc lập và ba hệ cơ sở dữ liệu qua API. |
+| [tests/restart.py](tests/restart.py) | Khởi động lại worker và kiểm tra khóa tài nguyên sau gián đoạn. |
+| [tests/browser.mjs](tests/browser.mjs) | Kiểm tra giao diện bằng Playwright với `TEST_URL` và `SETUP_TOKEN` của môi trường thử mới. |
 
 </details>
 
 ## Giấy phép
 
-© 2026 TDev Team. Mã nguồn D2F-Sync do TDev Team phát hành theo [GNU Affero General Public License phiên bản 3](LICENSE) (`AGPL-3.0-only`).
+D2F-Sync được phát hành theo [GNU AGPL phiên bản 3](LICENSE) (`AGPL-3.0-only`). Bạn có thể sử dụng, sửa đổi và phân phối phần mềm theo giấy phép này. Nếu bạn sửa đổi chương trình, người dùng tương tác với phiên bản đó qua mạng phải có cách tải miễn phí mã nguồn tương ứng theo [Điều 13](LICENSE#L540).
 
-Bạn có thể sử dụng, sửa đổi và phân phối phần mềm theo các điều khoản của giấy phép. Nếu bạn sửa đổi chương trình và cho phép người dùng tương tác với bản sửa đổi qua mạng, hãy cung cấp cho họ cách tải miễn phí mã nguồn tương ứng theo điều 13.
+Các thành phần đi kèm có [giấy phép riêng](THIRD_PARTY_NOTICES.md).
 
-Các thành phần bên thứ ba có giấy phép riêng. Xem [thông tin bản quyền và giấy phép của các thành phần đi kèm](THIRD_PARTY_NOTICES.md).
+---
+
+[Trang chủ TDev Team](https://tdev.ovh) · [Báo lỗi](https://github.com/tdev8x/D2F-Sync/issues) · [Tải xuống](https://github.com/tdev8x/D2F-Sync/releases)
+
+<sub>© 2026 TDev Team · Docker to Filen Sync. Vui lòng giữ dòng ghi công TDev Team khi chia sẻ hoặc chỉnh sửa phần mềm.</sub>
