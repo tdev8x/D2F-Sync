@@ -41,7 +41,9 @@ Path('/test-project/link').symlink_to('/vault')
 assert api('paths/browse',dict(kind='projects',folder='demo'))==['content']
 for folder in ('other','demo/link','demo/../vault','/etc'):
     api('paths/browse',dict(kind='projects',folder=folder),422)
-assert api('paths/size',dict(kind='project',ref='demo/content'))==dict(bytes=5,partial=False,unsupported=False)
+measurement=api('paths/size',dict(kind='project',ref='demo/content'))
+assert {k:measurement[k] for k in ('bytes','partial','unsupported')}==dict(bytes=5,partial=False,unsupported=False)
+assert measurement['omissions']['count']==measurement['rejected']['count']==0
 assert api('paths/size',dict(kind='project',ref='demo'))['unsupported']
 for kind in ('projects','sources','volumes'):
     api('paths/mkdir',dict(kind=kind,folder='no-write'),422)
@@ -80,6 +82,29 @@ assert pw not in json.dumps(api('remotes'))
 res=api('remotes/disk/probe',{'folder':'probe','write':True,'delete':True})
 assert res['write']==res['read']==res['delete']=='đạt',res
 job={'name':'daily','sources':[{'kind':'directory','ref':'example'},{'kind':'container','ref':cid},{'kind':'volume','ref':'sample'}],'folder':'here','remote':'disk','cloud':'there','transfers':2,'limit':0,'time':'','enabled':False}
+# Filesystem policy through Web → Worker → signed archive → Restore.
+import socket
+special=Path('/fixture/special');special.mkdir();(special/'data.txt').write_text('keep me')
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.bind(str(special/'runtime.sock'))
+    (special/'link').symlink_to('/vault')
+    fsjob={**job,'name':'filesystem-policy','sources':[{'kind':'directory','ref':'special'}],'remote':'','folder':'filesystem-test'}
+    fsid=api('jobs',fsjob)['id']
+    failed=waitrun(api('jobs/'+fsid+'/runs',{},202)['id']);eqstate(failed,'failed')
+    assert failed['detail']['error']['entry_type']=='symlink' and failed['detail']['error']['path']=='link'
+    assert not api('runs/'+failed['id']+'/copies')
+    fsjob['filesystem']={'exclude':['link']}
+    fsid=api('jobs',fsjob)['id']
+    complete=waitrun(api('jobs/'+fsid+'/runs',{},202)['id']);eqstate(complete,'succeeded')
+    assert complete['detail']['result']['coverage']['omitted_count']==2
+    plan=api('restores/preview',dict(ref={'folder':complete['detail']['local']},target='filesystem-policy'))
+    assert plan['coverage']['omitted_count']==2
+    apply=dict(plan_id=plan['plan_id'],hash=plan['hash'])
+    api('restores/apply',apply,422)
+    restored=waitrun(api('restores/apply',dict(apply,accept_omissions=True),202)['id']);eqstate(restored,'succeeded')
+    output=Path('/test-restore/filesystem-policy/data-1')
+    assert (output/'data.txt').read_text()=='keep me' and not (output/'link').is_symlink() and not (output/'runtime.sock').exists()
+print('PASS filesystem policy, structured error, signed omissions, restore confirmation')
 jid=api('jobs',{**job,'sources':[*job['sources'],{'kind':'compose','ref':'compose.yaml'}]})['id']
 hdr={'Idempotency-Key':'test-operation'}
 rid=api('jobs/'+jid+'/runs',{},202,headers=hdr)['id']

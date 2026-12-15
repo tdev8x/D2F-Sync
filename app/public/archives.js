@@ -75,7 +75,7 @@ function restoreCards(items){
   const facts=fact('calendar',date)+fact('server',server)+fact(remote?'storage':'jobs',remote||'Máy chủ cục bộ')+
    (item.invalid?'':fact('archive',item.files+' tệp · '+freeSpace(item.bytes)))
   return '<article class="backup-card"><div class="backup-info"><div class="backup-name"><h3>'+esc(name)+'</h3>'+chip+'</div>'+
-   '<div class="backup-facts">'+facts+'</div>'+
+   '<div class="backup-facts">'+facts+'</div>'+(item.omitted_count?'<p class="warning">Đã loại trừ '+esc(item.omitted_count)+' mục</p>':'')+
    (item.invalid?'<small>Chưa đọc được bản sao. Kiểm tra khóa giải mã và các tệp của phiên.</small>':'')+
    '<details><summary>Thông tin kỹ thuật</summary><code>'+esc(item.folder)+'</code>'+
    (item.invalid?'':'<small>V'+esc(item.version)+' · '+esc(item.formats?.join(', '))+' · '+esc(item.host_id)+'</small>')+

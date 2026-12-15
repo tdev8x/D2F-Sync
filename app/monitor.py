@@ -31,9 +31,12 @@ def state(k,bad,text):
 def check():
     now=time.time()
     for j in db.rows('SELECT * FROM jobs WHERE enabled=1'):
-        b=json.loads(j['body']);q=db.rows("SELECT created,state FROM runs WHERE job=? AND kind='backup' ORDER BY created DESC LIMIT 1",j['id'])
+        b=json.loads(j['body']);q=db.rows("SELECT created,state,detail FROM runs WHERE job=? AND kind='backup' ORDER BY created DESC LIMIT 1",j['id'])
         ok=db.rows("SELECT MAX(created) t FROM runs WHERE job=? AND state='succeeded'",j['id'])[0]['t']
         state('failure/'+j['id'],bool(q and q[0]['state'] in ('failed','partial','interrupted','recovery_required')),'Lần sao lưu gần nhất gặp sự cố.')
+        detail=json.loads(q[0]['detail']) if q else {}
+        coverage=(detail.get('result') or {}).get('coverage') or detail.get('coverage') or {}
+        state('coverage/'+j['id'],bool(coverage.get('omitted_count')),'Lần sao lưu gần nhất có mục bị loại trừ. Kiểm tra nhật ký và phạm vi dữ liệu.')
         first=b.get('enabled_at',now);state('overdue/'+j['id'],now-(ok or first)>b.get('rpo_hours',48)*3600,'Chưa có bản hoàn tất trong thời hạn RPO.')
     for alert in db.rows('SELECT * FROM alerts WHERE sent=0 LIMIT 5'):
         count=send('Rclone Backup V2 · '+alert['k']+' · '+alert['status']+' · '+alert['text'])

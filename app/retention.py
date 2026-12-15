@@ -2,6 +2,7 @@ import datetime as dt, json, time, uuid
 from pathlib import Path
 from common import *
 import engine
+import file_policy
 from remotes import config,target
 
 DIR=Path('/vault/retention')
@@ -40,7 +41,7 @@ def plan(d):
         ref={'folder':base+'/'+name,'remote':n};m,h=engine.fetch_info(ref)
         need(m.get('_trusted'),'Kho có bản chưa xác minh được chữ ký. Tạm khóa retention.')
         need(m.get('format_version')==2 and m['host_id']==d['host'] and m['job_id']==job['id'] and m['run_id']==name,'Không xác nhận được nguồn gốc.')
-        items.append(dict(name=name,ref=ref,hash=h,date=m['captured_at'],pinned=pinned(ref),tested=proof(ref,h),bytes=sum(a['bytes'] for a in m['artifacts'])))
+        items.append(dict(name=name,ref=ref,hash=h,date=m['captured_at'],pinned=pinned(ref),tested=proof(ref,h),omitted_count=file_policy.coverage(m)['omitted_count'],bytes=sum(a['bytes'] for a in m['artifacts'])))
     items.sort(key=lambda x:(x['date'],x['name']),reverse=True)
     keep=set(i['name'] for i in items[:max(opts['keep_last'],opts['min_verified'])])
     for key,count in [('week',opts['keep_weekly']),('month',opts['keep_monthly'])]:
@@ -50,15 +51,18 @@ def plan(d):
             period=date.isocalendar()[:2] if key=='week' else (date.year,date.month)
             if period not in buckets and len(buckets)<count:keep.add(item['name']);buckets.add(period)
     keep.update(i['name'] for i in items if i['pinned'])
-    tested=[i for i in items if i['tested']]
+    full=[i for i in items if not i['omitted_count']]
+    keep.update(i['name'] for i in full[:opts['min_verified']])
+    tested=[i for i in full if i['tested']]
     if tested:keep.add(max(tested,key=lambda x:x['tested'])['name'])
     drop=[i for i in reversed(items) if i['name'] not in keep]
-    allowed=bool(tested) and len(drop)<=opts['max_delete']
-    return {'items':items,'candidates':drop,'allowed':allowed,'policy':opts,'digest':digest(dump([items,drop,opts]).encode())}
+    blocked=bool(items and items[0]['omitted_count'])
+    allowed=not blocked and len(full)>=opts['min_verified'] and bool(tested) and len(drop)<=opts['max_delete']
+    return {'items':items,'candidates':drop,'allowed':allowed,'reason':'Bản mới nhất có mục bị loại trừ.' if blocked else '','policy':opts,'digest':digest(dump([items,drop,opts]).encode())}
 def apply(d):
     p=plan(d);need(p['allowed'] and p['digest']==d.get('digest'),'Kế hoạch thay đổi hoặc thiếu lần khôi phục thử.',409)
     if p['candidates']:
-        survivor=max((i for i in p['items'] if i['tested']),key=lambda i:i['tested'])
+        survivor=max((i for i in p['items'] if i['tested'] and not i['omitted_count']),key=lambda i:i['tested'])
         ref=survivor['ref'];m,h=engine.fetch_info(ref);need(h==survivor['hash'],'Bản bảo vệ đã thay đổi.')
         for a in m['artifacts']:
             if ref['remote']:

@@ -1,6 +1,7 @@
-import json, os, re, stat, time
+import json, os, re, time
 from pathlib import Path
 from common import Problem, child, ident, need, rel
+import file_policy
 
 SOURCE=os.getenv('SOURCE_ROOT','/srv')
 VOLUMES=os.getenv('VOLUME_ROOT','/var/lib/docker/volumes')
@@ -80,21 +81,31 @@ def inventory(items,error,databases):
                 roots=roots,databases=databases,db_paths=db_paths,error=error,backup=os.getenv('BACKUP_ROOT','/var/backups/rclone-v2'),
                 controller=Path('/control/controller.sock').is_socket())
 
-def measure(paths):
+def measure(paths, policy=None):
     deadline=time.monotonic()+2
     total=count=0
-    unsupported=False
-    def visit(p,depth=0):
-        nonlocal total,count,unsupported
+    omitted=file_policy.omissions();rejected=file_policy.omissions()
+    partial=False;errors=[];seen=set();source=None
+    class ScanLimit(Exception):pass
+    def check():
+        nonlocal count
         count+=1
-        if count>50000 or depth>100 or time.monotonic()>deadline:raise TimeoutError
-        st=p.lstat()
-        if stat.S_ISREG(st.st_mode):total+=st.st_size
-        elif stat.S_ISDIR(st.st_mode):
-            with os.scandir(p) as entries:
-                for e in entries:visit(Path(e.path),depth+1)
-        else:unsupported=True
-    try:
-        for path in paths:visit(path)
-    except OSError:return dict(bytes=total,partial=True,unsupported=unsupported)
-    return dict(bytes=total,partial=False,unsupported=unsupported)
+        if count>50000 or time.monotonic()>deadline:raise ScanLimit
+    def enter(fd,st,arc,kind):
+        nonlocal total
+        if kind=='file':total+=st.st_size
+    def issue(arc,kind,action,reason):
+        summary=omitted if action=='skip' else rejected
+        file_policy.record(summary,arc,kind,reason)
+        if source and summary['count']<=file_policy.SAMPLE_LIMIT:summary['sample'][-1]['source']=source
+    for item in paths:
+        path,desc=item if isinstance(item,tuple) else (item,{})
+        if path in seen:continue
+        seen.add(path)
+        source={k:desc[k] for k in ('kind','ref','container','volume','mount') if k in desc}
+        try:file_policy.walk(path,file_policy.for_source(policy if policy is not None else {},desc),check,enter,issue=issue,inspect=True)
+        except ScanLimit:partial=True;break
+        except file_policy.EntryProblem as exc:
+            partial=True
+            if len(errors)<12:errors.append(dict(exc.detail,**({'source':source} if source else {})))
+    return dict(bytes=total,partial=partial,unsupported=bool(rejected['count'] or errors),omissions=omitted,rejected=rejected,errors=errors)

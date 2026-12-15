@@ -20,7 +20,7 @@ function runStep(kind,state,detail={}){
  const [phase,glyph]=Object.hasOwn(runStages,stage)?runStages[stage]:['Đang xử lý','activity']
  if(state==='queued')return {title:'Chờ đến lượt chạy',glyph:'clock'}
  if(state==='cancel_requested')return {title:'Đang chờ tác vụ dừng',glyph:'clock'}
- if(state==='succeeded')return {title:(kinds[kind]||'Tác vụ')+' hoàn tất',glyph:'ok'}
+ if(state==='succeeded')return {title:(kinds[kind]||'Tác vụ')+' hoàn tất'+((detail.result?.coverage?.omitted_count||detail.coverage?.omitted_count)?' có cảnh báo':''),glyph:'ok',text:(detail.result?.coverage?.omitted_count||detail.coverage?.omitted_count)?message:''}
  if(state&&state!=='running'){
   const titles={failed:'Tác vụ gặp lỗi',partial:'Hoàn tất một phần',interrupted:'Tác vụ bị gián đoạn',
    cancelled:'Đã hủy tác vụ',recovery_required:'Cần kiểm tra lại trạng thái dịch vụ'}
@@ -59,7 +59,7 @@ function runSummary(run){
  const current=isActiveRun(run.state)
  const meter=step.total&&step.total<=64?'<div class="run-meter" aria-hidden="true">'+
   Array.from({length:step.total},(_,i)=>'<i class="'+(i+1===step.index?'current':i+1<step.index?'past':'')+'"></i>').join('')+'</div>':''
- return '<div class="detail-top">'+badge(run.state)+'<strong>'+esc(runTitle(run))+'</strong>'+
+ return '<div class="detail-top">'+runBadge(run)+'<strong>'+esc(runTitle(run))+'</strong>'+
   (current?'<small class="run-live">Tự cập nhật</small>':'')+'</div>'+
   '<div class="run-step '+stateClass(run.state)+'"><span>'+icon(step.glyph)+'</span><div>'+
   '<strong>'+esc(step.title)+'</strong>'+meter+
@@ -70,12 +70,17 @@ function runSummary(run){
 function runResults(run,copies){
  const result=run.detail?.result||{}
  let html=''
+ const error=run.detail?.error,coverage=result.coverage||run.detail?.coverage
+ if(error)html+='<h3>Chi tiết lỗi filesystem</h3>'+pretty(error)
+ if(coverage?.omitted_count)html+='<h3 class="warning">Đã loại trừ '+esc(coverage.omitted_count)+' mục</h3><p>Không có dữ liệu của các mục này trong archive.</p>'+pretty(coverage)
  if(result.restored){
   html+='<h3>Dữ liệu đã khôi phục</h3><p>'+esc(result.restored)+' · '+viNumber.format(result.files)+' mục · '+freeSpace(result.bytes)+'</p>'
   if(result.docker_target?.volume)html+='<p>Volume mới · <code>'+esc(result.docker_target.volume)+'</code></p>'
  }
  if(run.kind==='maintenance'&&result.verified){
   html+='<h3>Kết quả kiểm tra kho</h3><p>'+result.verified.length+' bản đạt · '+result.errors.length+' bản lỗi · '+result.removed.length+' mục đã dọn</p>'
+  const incomplete=result.verified.filter(item=>item.omitted_count)
+  if(incomplete.length)html+='<p class="warning">'+esc(incomplete.length)+' bản đạt kiểm tra hash nhưng có mục bị loại trừ.</p>'
   for(const item of result.errors)html+='<p class="warning">'+esc(item.error)+'<br><code>'+esc(item.path)+'</code></p>'
  }
  if(copies.length){

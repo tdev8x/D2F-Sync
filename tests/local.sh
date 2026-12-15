@@ -18,6 +18,8 @@ trap cleanup EXIT
 docker build -t local/rclone-backup:2-dev .
 docker run --rm --network none --tmpfs /data --tmpfs /vault --tmpfs /keys \
   -v "$PWD/tests:/tests:ro" local/rclone-backup:2-dev python3 /tests/unit.py
+docker run --rm --network none --tmpfs /data --tmpfs /vault --tmpfs /keys \
+  -v "$PWD/tests:/tests:ro" local/rclone-backup:2-dev python3 /tests/filesystem.py
 docker run --rm --network none --tmpfs /data --tmpfs /vault --tmpfs /keys --tmpfs /rpc \
   -v "$PWD/tests:/tests:ro" local/rclone-backup:2-dev python3 /tests/restart.py
 "${base[@]}" up -d web worker catalog

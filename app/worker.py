@@ -3,6 +3,7 @@ from pathlib import Path
 from common import *
 import engine, remotes, retention, restore_target, processes, quarantine
 import source_paths
+import file_policy
 
 sock='/rpc/worker.sock'
 states=Path('/vault/runs');states.mkdir(exist_ok=True)
@@ -18,6 +19,7 @@ def reconcile_worker():
             row.update(status=state,message='Worker đã khởi động lại ở bước '+str(stage));atom(p,dump(row))
 
 def validate(j):
+    file_policy.normalize(j.get('filesystem',{}))
     if j.get('archive_public'):engine.archive_crypto.recipient_bytes(j['archive_public']);need(not j.get('archive_key'),'Chỉ chọn một kiểu mã hóa (khóa archive hoặc khóa công khai).')
     if j.get('archive_key'):engine.archive_crypto.rawkey(j['archive_key'])
     need(isinstance(j.get('name'),str) and 0<len(j['name'])<=80,'Tên tác vụ không hợp lệ.')
@@ -51,10 +53,12 @@ def execute(d,p,row):
         processes.thread.cancel=cancel
         if d['kind']=='backup':
             validate(d['job'])
-            result=engine.publish(d['job'],d.get('source_run') or d['id'],ident(d['host']),notify,chk,bool(d.get('source_run')))
+            result=engine.publish(d['job'],d.get('source_run') or d['id'],ident(d['host']),notify,chk,bool(d.get('source_run')),lambda coverage:update(coverage=coverage))
             policy=d['job'].get('retention',{})
             for which in ('local','cloud'):
-                if policy.get(which):
+                if policy.get(which) and result.get('coverage',{}).get('omitted_count'):
+                    result['retention_'+which]='Tạm khóa xóa: bản mới có mục bị loại trừ.'
+                elif policy.get(which):
                     try:
                         chk();rd=dict(policy,job=d['job'],host=d['host'],cloud=which=='cloud')
                         preview=retention.plan(rd)
@@ -69,10 +73,12 @@ def execute(d,p,row):
                 return
         else:
             result=engine.restore(d['plan'],d['id'],notify,chk)
-            retention.verified_restore(d['plan']['ref'],d['plan']['hash'])
-        update(status='succeeded',result=result,message='Hoàn tất')
+            if not d['plan'].get('database') and not result.get('coverage',{}).get('omitted_count'):
+                retention.verified_restore(d['plan']['ref'],d['plan']['hash'])
+        omitted=result.get('coverage',{}).get('omitted_count',0)
+        update(status='succeeded',result=result,message=f'Hoàn tất có cảnh báo: {omitted} mục bị loại trừ.' if omitted else 'Hoàn tất')
     except Exception as e:
-        update(status='recovery_required' if 'RECOVERY_REQUIRED' in str(e) else 'cancelled' if cancel.is_set() else 'partial' if row.get('local') else 'failed',message=str(e) if isinstance(e,Problem) else 'Lỗi xử lý '+type(e).__name__)
+        update(status='recovery_required' if 'RECOVERY_REQUIRED' in str(e) else 'cancelled' if cancel.is_set() else 'partial' if row.get('local') else 'failed',message=str(e) if isinstance(e,Problem) else 'Lỗi xử lý '+type(e).__name__,**({'error':e.detail} if isinstance(e,file_policy.EntryProblem) else {}))
     finally:processes.thread.cancel=None;current=None;gate.release()
 def call(action,d):
     global current
@@ -113,11 +119,12 @@ def call(action,d):
     if action=='restore-profiles':return engine.dbrestore.choices()
     if action=='remotes':return remotes.public()
     if action=='types':return {k:v[0].split() for k,v in remotes.ALLOW.items()}
+    if action=='gateway':return remotes.gateway_status()
     with gate:
         if action=='size':
             need(d['kind'] in ('container','project','directory','volume'),'Không thể đo nguồn này.')
             items=engine.srcs({'sources':[{'kind':d['kind'],'ref':d['ref']}]})
-            return source_paths.measure({path for path,_ in items})
+            return source_paths.measure(items,d.get('filesystem',{}))
         if action=='mkdir':
             folder=rel(d['folder'],False)
             need(all(not s.startswith('.') and s!='rclone-backup' for s in folder.split('/')),'Không tạo trong thư mục ẩn hoặc kho nội bộ.')
@@ -183,6 +190,7 @@ def call(action,d):
             plan['database_sources']=[s['ref'] for s in m.get('sources',[]) if s.get('kind')=='database']
             plan['files']=[dict(artifact=a['id'],entries=a.get('sample',[]),partial=a.get('sample_truncated','sample' not in a)) for a in m['artifacts']]
             plan['trusted_signature']=bool(m.get('_trusted'))
+            plan['coverage']=file_policy.coverage(m)
             if before:
                 conflicts=[]
                 for index,artifact in enumerate(plan['files'],1):

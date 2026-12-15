@@ -8,6 +8,7 @@ from pathlib import Path
 
 from common import Problem, atom, child, digest, dump, ident, need, rel
 from remotes import config, target
+import file_policy
 
 RUN = re.compile(r'[0-9a-f]{32}')
 DEFAULT = {'interval_hours':0, 'partial_hours':0, 'quarantine_days':0}
@@ -76,7 +77,7 @@ class Repository:
                 need(f.is_file() and f.stat().st_size==a['bytes'] and checksum(f,check)==a.get('stored_sha256',a['sha256']),
                      'Archive sai kích thước hoặc SHA-256.')
                 if self.remote:f.unlink()
-        return h,[a['path'] for a in manifest['artifacts']]+['manifest.json','manifest.sha256','COMPLETE']
+        return h,[a['path'] for a in manifest['artifacts']]+['manifest.json','manifest.sha256','COMPLETE'],manifest
 
     def remove_files(self,folder,allowed,check):
         names=self.list(folder)
@@ -119,7 +120,7 @@ def run(d,notify,check):
             archived={rid:[max(entries,key=lambda e:e[1].get('quarantined_at',e[0].stat().st_mtime))] for rid,entries in archived.items()}
             known={p['path'].rsplit('/',1)[1] for p in d.get('copies',[]) if p['target']==(remote or 'local') and p['path'].rsplit('/',1)[0]==runs}
             listed=repo.list(runs,dirs=True)
-            tested=False
+            tested=False;latest=None
             verified=set()
             target_errors=False
             for rid in sorted(known|listed):
@@ -131,10 +132,13 @@ def run(d,notify,check):
                 try:
                     need(RUN.fullmatch(rid),'Định danh phiên ngoài kế hoạch.')
                     notify('scrub',folder)
-                    h,_=repo.verify(folder,host,jid,rid,check)
-                    result['verified'].append({'target':remote or 'local','path':folder,'sha256':h})
+                    h,_,manifest=repo.verify(folder,host,jid,rid,check)
+                    omitted=file_policy.coverage(manifest)['omitted_count']
+                    result['verified'].append({'target':remote or 'local','path':folder,'sha256':h,'omitted_count':omitted})
                     verified.add(rid)
-                    tested|=bool(retention.proof({'folder':folder,'remote':remote},h))
+                    key=(manifest['captured_at'],rid)
+                    if latest is None or key>latest[0]:latest=(key,omitted)
+                    tested|=not omitted and bool(retention.proof({'folder':folder,'remote':remote},h))
                 except (Problem,OSError,ValueError,KeyError) as exc:
                     check()
                     target_errors=True
@@ -163,7 +167,7 @@ def run(d,notify,check):
                         need(not (stage/'COMPLETE').exists(),'Staging có COMPLETE cần đối soát.')
                         shutil.rmtree(stage)
                 path.unlink(missing_ok=True);result['removed'].append(folder)
-            if not settings['quarantine_days'] or not tested:continue
+            if not settings['quarantine_days'] or not tested or (latest and latest[1]):continue
             for rid,entries in archived.items():
                 need(RUN.fullmatch(rid),'Sai biên nhận cách ly.')
                 for path,record in entries:
@@ -174,7 +178,7 @@ def run(d,notify,check):
                     if retention.pinned(record['ref']):continue
                     folder=parent+'/.quarantine/'+rid
                     if not record.get('purging'):
-                        h,names=repo.verify(folder,host,jid,rid,check)
+                        h,names,_=repo.verify(folder,host,jid,rid,check)
                         need(not record.get('hash') or record['hash']==h,'Bản cách ly đã thay đổi.')
                         record.update(purging=True,files=names);atom(path,dump(record))
                     repo.remove_files(folder,record['files'],check)

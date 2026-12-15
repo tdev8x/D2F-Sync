@@ -136,7 +136,7 @@ Trong **Tác vụ → Tạo tác vụ → Nguồn**, tìm theo tên hoặc đư�
 
 - **Volumes** hiển thị dữ liệu local có thư mục `_data` và tên container đang sử dụng. Chọn volume độc lập nếu container còn gắn Docker socket.
 - **Container** thu tất cả mount hỗ trợ. Dòng bị khóa hiển thị lý do. Sau khi tạo lại container, hãy kiểm tra ID và chọn lại.
-- **Thư mục** cho phép chọn cả gốc hoặc mở từng cấp. Các thư mục ẩn vẫn nằm trong bản sao cả cây. Mã hóa bản sao nếu có tệp cấu hình hoặc khóa. Liên kết tượng trưng và tệp đặc biệt sẽ làm phiên sao lưu bị từ chối.
+- **Thư mục** cho phép chọn cả gốc hoặc mở từng cấp. Các thư mục ẩn vẫn nằm trong bản sao cả cây. Mã hóa bản sao nếu có tệp cấu hình hoặc khóa. Unix socket mặc định được bỏ qua có cảnh báo; symlink/FIFO mặc định bị từ chối. Mở **Chính sách filesystem** để cấu hình loại trừ chính xác. Symlink không bao giờ được đi theo. Xem [chính sách filesystem](docs/filesystem-policy.md) để biết giới hạn, cách xử lý log và triển khai.
 - **Database** liệt kê profile nguồn đã cấu hình trong **Quản trị → Profile database**. Cảnh báo dựa trên tên image và trạng thái container, có thể bỏ sót image tùy chỉnh. Dùng dump cho cơ sở dữ liệu đang chạy.
 
 Ở **Nơi lưu**, dùng **Duyệt nơi lưu** hoặc **Duyệt cloud** để chọn đích. **Tạo và chọn** tạo thư mục ngay. Một số dịch vụ cloud chỉ hiện thư mục sau khi có tệp.
@@ -266,7 +266,7 @@ Mỗi service cần healthcheck của image hoặc `--tcp SERVICE=PORT`. Có th�
 <details>
 <summary><strong>Chính sách giữ bản và bảo trì kho</strong></summary>
 
-**Quản trị → Chính sách giữ bản** hiển thị danh sách dự kiến trước khi áp dụng. Chỉ áp dụng sau khi đã khôi phục thử thành công tại chính đích đó. Bản bị loại được đưa vào `.quarantine/<run>` cạnh `runs`. Mở **Kho cách ly** để kiểm tra chữ ký và đưa bản về vị trí cũ.
+**Quản trị → Chính sách giữ bản** hiển thị danh sách dự kiến trước khi áp dụng. Chỉ áp dụng sau khi đã khôi phục thử thành công bản không có mục loại trừ tại chính đích đó. Nếu bản mới nhất có mục loại trừ, giữ bản và purge cách ly bị khóa. Bản bị loại được đưa vào `.quarantine/<run>` cạnh `runs`. Mở **Kho cách ly** để kiểm tra chữ ký và đưa bản về vị trí cũ.
 
 Trên thẻ tác vụ, chọn **Bảo trì kho** để đặt chu kỳ, số giờ giữ bản dở và số ngày giữ bản cách ly. Giá trị 0 tắt tùy chọn tương ứng. **Chỉ xác minh ngay** đọc lại archive ở local và remote, kiểm tra chữ ký và SHA-256. Xem kết quả từng đích trong **Lịch sử → Chi tiết**. Khi bật lịch và TTL, worker chỉ dọn đường dẫn có biên nhận V2 thuộc tác vụ. Kho cách ly cần một bản còn lại tại cùng đích đã phục hồi thử và vượt kiểm tra hiện tại.
 
@@ -351,6 +351,7 @@ python3 tests/rehearsal.py
 
 | Tệp | Phạm vi kiểm tra |
 | --- | --- |
+| [tests/filesystem.py](tests/filesystem.py) | Chính sách filesystem, socket/symlink/FIFO, race, archive, manifest, restore, retention. |
 | [tests/e2e.py](tests/e2e.py) | Đăng nhập, CSRF, quyền, lịch, sao lưu, xác minh, khôi phục tệp và Compose, chính sách giữ bản. |
 | [tests/recovery.py](tests/recovery.py) | Khôi phục giữa hai môi trường độc lập và ba hệ cơ sở dữ liệu qua API. |
 | [tests/restart.py](tests/restart.py) | Khởi động lại worker và kiểm tra khóa tài nguyên sau gián đoạn. |

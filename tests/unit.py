@@ -164,4 +164,127 @@ class Regression(unittest.TestCase):
         a=dict(file='one.tar.gz',sha256='a'*64,bytes=12)
         m,_=engine.parse_manifest(dump(dict(id='legacy',inputs=[a,a])).encode(),None)
         self.assertEqual(len(m['artifacts']),1)
+    def test_gateway_dns_and_tcp_failure_without_secrets(self):
+        import socket
+        from unittest.mock import patch
+        with patch.object(remotes,'read',side_effect=AssertionError('vault read')),patch.object(remotes,'key',side_effect=AssertionError('key read')),patch.object(remotes.processes,'run',side_effect=AssertionError('subprocess')):
+            with patch.object(remotes.socket,'getaddrinfo',side_effect=OSError('dns')):
+                self.assertEqual(remotes.gateway_status(),dict(available=False,url=remotes.GATEWAY_URL,reason='dns',hint=remotes.GATEWAY_HINT))
+            address=[(socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,'',('127.0.0.1',1900))]
+            with patch.object(remotes.socket,'getaddrinfo',return_value=address),patch.object(remotes.socket,'create_connection',side_effect=OSError('tcp')):
+                self.assertEqual(remotes.gateway_status()['reason'],'unreachable')
+
+    def test_gateway_http_status_and_request(self):
+        import socket, threading
+        from unittest.mock import patch
+        for status,reason in [(b'HTTP/1.1 401 Unauthorized\r\n','ok'),(b'HTTP/1.1 207 Multi-Status\r\n','ok'),(b'HTTP/1.1 503 Unavailable\r\n','unhealthy'),(b'broken\r\n','unhealthy'),(b'HTTP/1.1 4019 invalid\r\n','unhealthy')]:
+            with self.subTest(status=status),socket.socket() as listener:
+                listener.bind(('127.0.0.1',0));listener.listen();listener.settimeout(4);port=listener.getsockname()[1];requests=[]
+                def serve():
+                    try:
+                        with listener.accept()[0]:pass
+                        with listener.accept()[0] as conn:
+                            conn.settimeout(3);data=b''
+                            while b'\r\n\r\n' not in data:
+                                b=conn.recv(1024)
+                                if not b:break
+                                data+=b
+                            requests.append(data);conn.sendall(status+b'\r\n')
+                    except OSError:pass
+                t=threading.Thread(target=serve,daemon=True);t.start()
+                with patch.object(remotes,'GATEWAY_URL',f'http://127.0.0.1:{port}'):
+                    out=remotes.gateway_status()
+                t.join(4)
+                self.assertEqual(out['reason'],reason);self.assertEqual(out['available'],reason=='ok')
+                self.assertEqual(set(out),{'available','url','reason','hint'})
+                self.assertEqual(requests,[f'PROPFIND / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nDepth: 0\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'.encode()])
+                self.assertEqual('healthcheck' in out['hint'],reason=='unhealthy')
+
+    def test_gateway_bounded_dns_and_http(self):
+        import socket, threading, time
+        from unittest.mock import patch, MagicMock
+        release=threading.Event();finished=threading.Event()
+        def blocked(*a,**kw):
+            try:release.wait(10);raise OSError('dns')
+            finally:finished.set()
+        with patch.object(remotes.socket,'getaddrinfo',side_effect=blocked):
+            try:
+                started=time.monotonic();self.assertEqual(remotes.gateway_status()['reason'],'dns');self.assertLess(time.monotonic()-started,4)
+            finally:release.set();self.assertTrue(finished.wait(2))
+        # Wait for resolver cleanup, then test the independent HTTP read bound.
+        until=time.monotonic()+2
+        while remotes._gateway_dns_pending is not None and time.monotonic()<until:time.sleep(.01)
+        address=[(socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,'',('127.0.0.1',1900))]
+        s=MagicMock();s.__enter__.return_value=s
+        def slow_recv(n):time.sleep(.1);return b'x'
+        s.recv.side_effect=slow_recv
+        with patch.object(remotes.socket,'getaddrinfo',return_value=address),patch.object(remotes.socket,'create_connection',return_value=s):
+            started=time.monotonic();self.assertEqual(remotes.gateway_status()['reason'],'unhealthy');self.assertLess(time.monotonic()-started,4)
+
+    def test_gateway_inline_error_translation_and_redaction(self):
+        import subprocess
+        from unittest.mock import patch
+        raw=b'ERROR : error listing: couldn\'t list files: Propfind "http://filen-webdav:1900/": dial tcp: lookup filen-webdav on 127.0.0.11:53: server misbehaving\nFailed to lsd with 2 errors SECRET-VALUE password=PW-RAW&twoFactorAuthentication=OTP-RAW'
+        for url,translated in [(remotes.GATEWAY_URL,True),('https://dav.example.com',False)]:
+            with self.subTest(url=url),patch.object(remotes.processes,'run',side_effect=[subprocess.CompletedProcess([],0,b'OBSCURED',b''),subprocess.CompletedProcess([],1,b'',raw)]):
+                with self.assertRaises(Problem) as exc:remotes.probe_values({'type':'webdav','values':{'url':url,'pass':'SECRET-VALUE'}})
+                text=str(exc.exception)
+                self.assertEqual('--profile webdav' in text,translated);self.assertEqual(text.startswith('Gateway Filen') ,translated)
+                for value in ('SECRET-VALUE','PW-RAW','OTP-RAW'):self.assertNotIn(value,text)
+                self.assertLessEqual(len(text),500)
+        self.assertEqual(remotes.redact_tail('password=two words&twoFactorAuthentication=987654 escaped=two%20words http://login:abc@dav.example.com',{'pass':'password=two words&twoFactorAuthentication=987654'},{}).count('two words'),0)
+        for value in ('987654','two%20words','login:abc','KEY-TEST','S3-SECRET','API-SECRET'):
+            text=remotes.redact_tail('password=two words&twoFactorAuthentication=987654 escaped=two%20words http://login:abc@dav.example.com KEY-TEST S3-SECRET API-SECRET',{'pass':'password=two words&twoFactorAuthentication=987654','access_key_id':'KEY-TEST','secret_access_key':'S3-SECRET','api_key':'API-SECRET'}, {})
+            self.assertNotIn(value,text)
+
+    def test_gateway_inline_success_timeout_and_non_dns_failure(self):
+        import subprocess
+        from unittest.mock import patch
+        values={'url':remotes.GATEWAY_URL};data={'type':'webdav','values':values}
+        with patch.object(remotes.processes,'run',return_value=subprocess.CompletedProcess([],0,b'first\nsecond\n',b'')):
+            self.assertEqual(remotes.probe_values(data),dict(ok=True,count=2,entries=['first','second']))
+        with patch.object(remotes.processes,'run',side_effect=subprocess.TimeoutExpired('rclone',180)):
+            with self.assertRaises(Problem) as exc:remotes.probe_values(data)
+            self.assertTrue(str(exc.exception).startswith('Kiểm tra quá thời gian (180 giây).'))
+        with patch.object(remotes.processes,'run',return_value=subprocess.CompletedProcess([],1,b'',b'401 Unauthorized')):
+            with self.assertRaises(Problem) as exc:remotes.probe_values(data)
+            self.assertEqual(str(exc.exception),'Không kết nối được: 401 Unauthorized')
+        text=remotes.redact_tail('"password": "UNSUBMITTED" Authorization: Basic ZmFrZQ== token=caf%c3%a9',{'pass':'café'}, {})
+        for value in ('UNSUBMITTED','ZmFrZQ==','caf%c3%a9'):self.assertNotIn(value,text)
+
+    def test_saved_gateway_probe_reason_and_success(self):
+        import subprocess
+        from unittest.mock import patch
+        for url,code,reason in [(remotes.GATEWAY_URL,1,True),('https://dav.example.com',1,False),(remotes.GATEWAY_URL,0,False)]:
+            with self.subTest(url=url,code=code),patch.object(remotes,'read',return_value={'demo':{'type':'webdav','url':url,'pass':'OBSCURED'}}),patch.object(remotes.processes,'run',return_value=subprocess.CompletedProcess([],code,b'',b'lookup filen-webdav: no such host SECRET-VALUE')) as run:
+                out=remotes.probe({'name':'demo'})
+                self.assertEqual(out['list'],'đạt' if code==0 else 'không đọc được');self.assertEqual(bool(out['list_reason']),reason)
+                if reason:self.assertIn(remotes.GATEWAY_HINT,out['list_reason'])
+                self.assertNotIn('SECRET-VALUE',str(out));self.assertEqual(run.call_args.kwargs['stderr'],subprocess.PIPE if url==remotes.GATEWAY_URL else subprocess.DEVNULL)
+                self.assertIsNone(remotes._probe_diag.url)
+
+    def test_gateway_worker_bypasses_gate(self):
+        import worker
+        from unittest.mock import patch
+        expected=dict(available=True,url=remotes.GATEWAY_URL,reason='ok',hint=remotes.GATEWAY_HINT)
+        with patch.object(worker,'gate',None),patch.object(remotes,'gateway_status',return_value=expected):self.assertEqual(worker.call('gateway',{}),expected)
+
+    def test_gateway_api_admin_only(self):
+        import web, http.server, http.client, threading
+        from unittest.mock import patch
+        expected=dict(available=True,url=remotes.GATEWAY_URL,reason='ok',hint=remotes.GATEWAY_HINT)
+        with http.server.ThreadingHTTPServer(('127.0.0.1',0),web.API) as server:
+            t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+            try:
+                for role,status in [('admin',200),('viewer',403),('operator',403),(None,401)]:
+                    with self.subTest(role=role),patch.object(db,'rows',return_value=[dict(role=role,user='test',csrf='token')] if role else []),patch.object(web,'rpc',return_value=expected) as rpc:
+                        conn=http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)
+                        try:
+                            conn.request('GET','/api/v2/remotes/gateway');r=conn.getresponse();out=json.loads(r.read())
+                            self.assertEqual(r.status,status)
+                            if role=='admin':self.assertEqual(out,expected);rpc.assert_called_once_with('gateway')
+                            else:rpc.assert_not_called()
+                        finally:conn.close()
+            finally:server.shutdown();t.join(5)
+
 if __name__=='__main__':unittest.main()

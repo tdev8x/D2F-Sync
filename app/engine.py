@@ -1,6 +1,7 @@
 import control, dbtools, dbrestore, restore_target, archive_crypto, compose_recovery, platform, subprocess
 import base64
 import archive_io
+import file_policy
 import seven_archive
 import source_paths
 import maintenance
@@ -51,13 +52,14 @@ def srcs(job):
     need(rows,'Chọn ít nhất một nguồn.')
     return rows
 
-def publish(job,rid,host,notify,check_cancel,reuse=False):
+def publish(job,rid,host,notify,check_cancel,reuse=False,report_coverage=lambda coverage:None):
     try:
         root=child('/backups',job['folder'],True)
     except PermissionError:
         raise Problem('Không ghi được vào BACKUP_ROOT. Worker chạy root nhưng thiếu CAP_DAC_OVERRIDE nên thư mục đích phải thuộc root. Chạy lại "sudo bash install.sh" hoặc: sudo chown root:root BACKUP_ROOT RESTORE_ROOT.')
     tail=f"rclone-backup/v2/{ident(host)}/jobs/{ident(job['id'])}/runs/{ident(rid)}"
     parent=child(root,tail.rsplit('/',1)[0],True);run=child(parent,rid)
+    policy=file_policy.normalize(job.get('filesystem',{}))
     if not reuse:
         need(not run.exists(),'Phiên đã có dữ liệu.')
         tmp=child(parent,'.partial-'+rid)
@@ -110,14 +112,15 @@ def publish(job,rid,host,notify,check_cancel,reuse=False):
                         writer=seven_archive.writer(file,kid) if is_seven else archive_crypto.archive_writer(file,kid,recipient)
                         with writer as sink:
                             with tarfile.open(fileobj=sink,mode='w|gz',dereference=False) as tar:
-                                stats=archive_io.capture(tar,p,capture_check)
+                                try:stats=archive_io.capture(tar,p,capture_check,file_policy.for_source(policy,source))
+                                except file_policy.EntryProblem as exc:raise exc.attach(source,i+1,len(inputs))
                         seen[str(p)]=a
                         stored=filehash(file)
-                        arts.append(dict(id=a,path=name,bytes=file.stat().st_size,unpacked_bytes=stats['bytes'],file_count=stats['files'],sample=stats['sample'],sample_truncated=stats['truncated'],sha256=sink.plain.hexdigest() if enc else stored,stored_sha256=stored,key_id=kid,recipient=base64.b64encode(recipient).decode() if recipient is not None else '',format='7z' if is_seven else 'tar.gz'))
+                        arts.append(dict(id=a,path=name,bytes=file.stat().st_size,unpacked_bytes=stats['bytes'],file_count=stats['files'],sample=stats['sample'],sample_truncated=stats['truncated'],omissions=stats['omissions'],sha256=sink.plain.hexdigest() if enc else stored,stored_sha256=stored,key_id=kid,recipient=base64.b64encode(recipient).decode() if recipient is not None else '',format='7z' if is_seven else 'tar.gz'))
                     sources.append(dict(source,artifact_id=seen[str(p)],leaf=p.name if p.is_file() else ''))
                     if export_dir:shutil.rmtree(export_dir)
             m=dict(format_version=2,host_id=host,job_id=job['id'],job_name=job.get('name',''),local_folder=job.get('folder',''),cloud_folder=job.get('cloud',''),run_id=rid,started_at=start,captured_at=UTC(),sources=sources,artifacts=arts)
-            m.update(app_version='2-dev',rclone_version=subprocess.check_output(['rclone','version'],text=True).splitlines()[0],source_arch=platform.machine(),encryption=({'local':'x25519+aes-256-gcm','recipient':base64.b64encode(recipient).decode()} if recipient is not None else ({'local':'aes-256-gcm','key_id':kid} if kid else {'local':'none'})),timestamp_utc=UTC(),metadata_policy='regular files and directories')
+            m.update(app_version='2-dev',rclone_version=subprocess.check_output(['rclone','version'],text=True).splitlines()[0],source_arch=platform.machine(),encryption=({'local':'x25519+aes-256-gcm','recipient':base64.b64encode(recipient).decode()} if recipient is not None else ({'local':'aes-256-gcm','key_id':kid} if kid else {'local':'none'})),timestamp_utc=UTC(),metadata_policy='regular files and directories',filesystem_policy=policy)
             if is_seven:
                 m['encryption']['local']='7z-aes256'
                 for art in arts:
@@ -142,12 +145,15 @@ def publish(job,rid,host,notify,check_cancel,reuse=False):
             local_receipt.unlink(missing_ok=True)
     loc='/'.join(x for x in [job['folder'],tail] if x)
     notify('local',loc)
+    if reuse:m,_=load_manifest(run)
+    coverage=file_policy.coverage(m)
+    report_coverage(coverage)
     n=job.get('remote')
-    if not n:return {'local':loc}
+    if not n:return {'local':loc,'coverage':coverage}
     cloud='/'.join(x for x in [job.get('cloud',''),tail] if x)
     with config(n) as (typ,rc):
         dst=target(n,typ,cloud)
-        m,_=load_manifest(run)
+        if not reuse:m,_=load_manifest(run)
         files=[a['path'] for a in m['artifacts']]+['manifest.json','manifest.sha256']
         cloud_receipt=maintenance.pending(host,job['id'],rid,cloud,n,files)
         for art in m['artifacts']:
@@ -171,7 +177,7 @@ def publish(job,rid,host,notify,check_cancel,reuse=False):
         cloud_receipt.unlink(missing_ok=True)
         try:rc('rcat',dst.rsplit('/runs/',1)[0]+'/latest.json',inp=dump(dict(run_id=rid,sha256=filehash(run/'manifest.json'),job_id=job['id'],job_name=job.get('name',''),local_folder=job.get('folder',''),cloud_folder=job.get('cloud',''))).encode())
         except Problem:pass
-    return {'local':loc,'remote':n,'cloud':cloud}
+    return {'local':loc,'remote':n,'cloud':cloud,'coverage':coverage}
 
 def parse_manifest(raw,proof):
     need(len(raw)<=1048576,'Manifest quá lớn.')
@@ -210,6 +216,7 @@ def parse_manifest(raw,proof):
             suffix='.7z'
         need(p.endswith(suffix) and p not in seen and re.fullmatch('[a-fA-F0-9]{64}',a['sha256']) and type(a['bytes'])==int and a['bytes']>=0,'Archive không hợp lệ.')
         seen.add(p)
+    file_policy.coverage(m)
     return m,digest(raw)
 
 def load_manifest(folder):
@@ -256,7 +263,7 @@ def scan(ref):
                             files=len(arts),manifest_hash=h,job_name=m.get('job_name',''),
                             captured_at=m.get('captured_at') or m.get('timestamp_utc'),
                             host_id=m.get('host_id',''),bytes=sum(a['bytes'] for a in arts),
-                            encryption=encryption,formats=sorted({a.get('format','tar.gz') for a in arts})))
+                            omitted_count=file_policy.coverage(m)['omitted_count'],encryption=encryption,formats=sorted({a.get('format','tar.gz') for a in arts})))
         except (ValueError,KeyError,TypeError,AttributeError,Problem):
             out.append(dict(folder=folder,remote=n,invalid=True))
     return out
@@ -267,10 +274,14 @@ def extract_archive(p,out,total,check_cancel):
         for m in tar:
             check_cancel()
             s=m.name.removeprefix('./')
-            if s in ('.','') and m.isdir():dirs.append((out,m));continue
-            rel(s,False);need(s not in names and (m.isreg() or m.isdir()) and not m.issparse(),'Archive chứa mục không an toàn.')
+            kind=file_policy.archive_kind(m)
+            file_policy.require_regular(kind,s)
+            if s in ('.','') and kind=='directory':s='.'
+            else:rel(s,False);file_policy.entry_name(s)
+            need(s not in names and m.size>=0 and (kind!='directory' or m.size==0),'Archive chứa mục trùng hoặc kích thước không hợp lệ.')
             names.add(s);total[0]+=1;total[1]+=m.size
             need(total[0]<=MAX_FILES and total[1]<=MAX_BYTES and len(s.split('/'))<=64,'Vượt giới hạn giải nén.')
+            if s=='.':dirs.append((out,m));continue
             dest=child(out,s);dest.parent.mkdir(parents=True,exist_ok=True)
             if m.isdir():dest.mkdir(exist_ok=True);dirs.append((dest,m))
             else:
@@ -280,6 +291,8 @@ def extract_archive(p,out,total,check_cancel):
 
 def restore(plan,rid,notify,check_cancel):
     ref=plan['ref'];m,h=fetch_info(ref);need(h==plan['hash'],'Manifest đã thay đổi. Xem trước lại.')
+    coverage=file_policy.coverage(m)
+    need(not coverage['omitted_count'] or plan.get('accept_omissions') is True,'Cần xác nhận bản sao có mục loại trừ.')
     dest=child('/restore',ident(plan['target']));need(restore_target.snapshot(dest)==plan.get('before'),'Đích đã thay đổi.',409)
     tmp=Path(tempfile.mkdtemp(dir='/restore',prefix='.partial-'));total=[0,0]
     try:
@@ -313,6 +326,6 @@ def restore(plan,rid,notify,check_cancel):
             atom(dest/'database-recovery.json',dump(dict(run=rid,status='started',profile=plan['database']['profile'])))
             extra['database']=dbrestore.recover(plan['database'],dest/('data-'+str(part)),rid,check_cancel)
             atom(dest/'database-recovery.json',dump(dict(run=rid,status='verified',result=extra['database'])))
-        return {'restored':dest.name,'files':total[0],'bytes':total[1],**extra}
+        return {'restored':dest.name,'files':total[0],'bytes':total[1],'coverage':coverage,**extra}
     finally:
         if tmp.exists():shutil.rmtree(tmp)

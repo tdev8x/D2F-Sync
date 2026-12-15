@@ -1,43 +1,32 @@
-import base64, os, stat, tarfile
-from common import Problem, need
+import base64, os, tarfile
+from common import need
+import file_policy
 
-def capture(tar,source,check):
-    stats={'files':0,'bytes':0,'sample':[],'truncated':False}
-    def visit(parent,name,arc):
-        check()
-        initial=os.stat(name,dir_fd=parent,follow_symlinks=False)
-        need(stat.S_ISDIR(initial.st_mode) or stat.S_ISREG(initial.st_mode),'Nguồn chứa liên kết hoặc tệp đặc biệt.')
-        flags=os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW
-        fd=os.open(name,flags,dir_fd=parent)
+def capture(tar,source,check,policy=None):
+    stats={'files':0,'bytes':0,'sample':[],'truncated':False,'omissions':file_policy.omissions()}
+    def issue(arc,kind,action,reason):
+        if action=='skip':file_policy.record(stats['omissions'],arc,kind,reason)
+    def enter(fd,st,arc,kind):
+        info=tarfile.TarInfo(arc)
+        info.mode=st.st_mode&0o7777;info.uid=st.st_uid;info.gid=st.st_gid;info.mtime=st.st_mtime
         try:
-            st=os.fstat(fd)
-            need(stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode),'Nguồn chứa tệp đặc biệt.')
-            info=tarfile.TarInfo(arc)
-            info.mode=st.st_mode&0o7777;info.uid=st.st_uid;info.gid=st.st_gid;info.mtime=st.st_mtime
-            try:
-                for attr in os.listxattr(fd):
-                    if attr.startswith('user.') or attr in ('system.posix_acl_default','system.posix_acl_access'):
-                        val=os.getxattr(fd,attr)
-                        need(len(val)<=65536,'Thuộc tính tệp quá lớn.')
-                        info.pax_headers['RBV2.xattr.'+attr]=base64.b64encode(val).decode()
-            except OSError as exc:
-                if exc.errno not in (95,61):raise
-            if stat.S_ISDIR(st.st_mode):
-                info.type=tarfile.DIRTYPE;tar.addfile(info)
-                for entry in sorted(os.listdir(fd)):
-                    child=entry if arc=='.' else arc+'/'+entry
-                    visit(fd,entry,child)
-            else:
-                info.size=st.st_size
-                with os.fdopen(os.dup(fd),'rb') as f:tar.addfile(info,f)
-                stats['bytes']+=st.st_size
-            after=os.fstat(fd)
-            need((st.st_mtime_ns,st.st_ctime_ns,st.st_size)==(after.st_mtime_ns,after.st_ctime_ns,after.st_size),'Nguồn thay đổi khi đang sao lưu. Hãy thử lại hoặc dùng dump/stop.')
-            stats['files']+=1
-            if len(stats['sample'])<75:stats['sample'].append(dict(path=arc,bytes=info.size,uid=info.uid,gid=info.gid))
-            else:stats['truncated']=True
-        finally:os.close(fd)
-    visit(None,str(source),'.' if source.is_dir() else source.name)
+            for attr in os.listxattr(fd):
+                if attr.startswith('user.') or attr in ('system.posix_acl_default','system.posix_acl_access'):
+                    val=os.getxattr(fd,attr)
+                    need(len(val)<=65536,'Thuộc tính tệp quá lớn.')
+                    info.pax_headers['RBV2.xattr.'+attr]=base64.b64encode(val).decode()
+        except OSError as exc:
+            if exc.errno not in (95,61):raise
+        if kind=='directory':
+            info.type=tarfile.DIRTYPE;tar.addfile(info)
+        else:
+            info.size=st.st_size
+            with os.fdopen(os.dup(fd),'rb') as f:tar.addfile(info,f)
+            stats['bytes']+=st.st_size
+        stats['files']+=1
+        if len(stats['sample'])<75:stats['sample'].append(dict(path=arc,bytes=info.size,uid=info.uid,gid=info.gid))
+        else:stats['truncated']=True
+    file_policy.walk(source,policy if policy is not None else {},check,enter,issue=issue)
     return stats
 
 def apply_attrs(p,m):

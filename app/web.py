@@ -98,6 +98,7 @@ def sanitize_job(d):
     j={k:d[k] for k in ('name','sources','folder','remote','cloud','transfers','limit','time')}
     j.update(schedule=d.get('schedule','daily'),weekdays=d.get('weekdays',[0]),cron=d.get('cron',''))
     j['retention']=d.get('retention',{})
+    j['filesystem']=d.get('filesystem',{})
     j['archive_key']=d.get('archive_key','')
     j['archive_public']=d.get('archive_public','')
     j['timezone']=timing.timezone(d).key
@@ -283,6 +284,7 @@ class API(http.server.BaseHTTPRequestHandler):
                 admin();result=timing.upcoming(d)
             elif route in ('catalog/containers','providers','remotes') and verb=='GET':
                 admin();result=rpc({'catalog/containers':'catalog','providers':'types','remotes':'remotes'}[route])
+            elif route=='remotes/gateway' and verb=='GET':admin();result=rpc('gateway')
             elif route=='paths/browse' and verb=='POST':admin();result=rpc('browse',d)
             elif route=='catalog/sources' and verb=='GET':admin();result=rpc('sources')
             elif route=='stop-permissions' and verb=='GET':
@@ -417,6 +419,8 @@ class API(http.server.BaseHTTPRequestHandler):
                         return self.send(202,{'id':previous['id']})
                     pl=c.execute('SELECT * FROM plans WHERE id=? AND user=? AND expires>?',(d['plan_id'],u['user'],time.time())).fetchone();need(pl,'Kế hoạch hết hạn hoặc đã dùng.',409)
                     plan=json.loads(pl['body']);need(plan['hash']==d['hash'],'Kế hoạch không khớp.',409)
+                    need(not plan.get('coverage',{}).get('omitted_count') or d.get('accept_omissions') is True,'Cần xác nhận bản sao có mục loại trừ.')
+                    plan['accept_omissions']=d.get('accept_omissions') is True
                     if plan.get('mode','new')!='new' or plan.get('database') or plan.get('volume_index'):reconfirm()
                     rid=db.queue(c,'restore',{'plan':plan,'plan_id':pl['id']},request);c.execute('DELETE FROM plans WHERE id=?',(pl['id'],))
                 status=202;result={'id':rid}

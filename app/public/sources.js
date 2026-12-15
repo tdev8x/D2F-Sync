@@ -32,6 +32,16 @@ async function showStopPermissions(preferred){
  display()
 }
 
+// Policy is shared with the worker. The scanner is advisory; capture rechecks it.
+function filesystemFields(job){
+ const p=job.filesystem||{}
+ const choices=(name,label,def)=>'<label>'+label+'<select name="fs_'+name+'">'+opt('fail','Báo lỗi',p[name]||def)+opt('skip','Bỏ qua và cảnh báo',p[name]||def)+'</select></label>'
+ return '<details><summary>Chính sách filesystem</summary><p class="warning">Socket mặc định bỏ qua có cảnh báo. Symlink không bao giờ được đi theo. Bản có mục bị loại trừ không được dùng thay bản đầy đủ để xóa bản cũ.</p>'+choices('socket','Unix socket','skip')+choices('fifo','FIFO / named pipe','fail')+choices('symlink','Symlink (kể cả đích không tồn tại)','fail')+'<label>Loại trừ chính xác (mỗi dòng một đường dẫn tương đối, áp dụng cho mỗi nguồn/mount; không wildcard)<textarea name="fs_exclude">'+esc((p.exclude||[]).join('\n'))+'</textarea></label><small>Loại trừ thư mục bỏ qua cả cây; không áp dụng cho dump database hoặc metadata Compose. Device luôn bị từ chối.</small></details>'
+}
+function filesystemValues(b){
+ return {socket:b.fs_socket||'skip',fifo:b.fs_fifo||'fail',symlink:b.fs_symlink||'fail',exclude:(b.fs_exclude||'').split('\n').filter(Boolean)}
+}
+
 function sourceEditor(job,inventory){
  const groups=[
   ['volume','Volumes','layers'],['container','Container','server'],
@@ -123,7 +133,8 @@ function sourceEditor(job,inventory){
      '<span><strong>'+esc(name)+'</strong>'+(state?'<em class="'+(state==='running'?'live':'')+'">'+esc(states[state]||state)+'</em>':'')+
      (database?'<em class="db-alert">DB đang chạy</em>':'')+details.map(x=>'<small>'+esc(x)+'</small>').join('')+
      (reason?'<small class="pick-error">'+esc(reason)+'</small>':'')+
-     (size?.unsupported?'<small class="pick-error">Có liên kết hoặc tệp đặc biệt. Hãy chọn thư mục con khác.</small>':'')+'</span></label>'+
+     (size?.unsupported?'<small class="pick-error">Có mục không hỗ trợ: '+esc(size.rejected?.count||0)+' · '+esc((size.rejected?.sample?.[0]||size.errors?.[0])?.entry_type||'')+' · '+esc(size.rejected?.sample?.[0]?.path||size.errors?.[0]?.path||'')+'</small>':'')+
+     (size?.omissions?.count?'<small class="warning">Sẽ loại trừ '+esc(size.omissions.count)+' mục · '+esc(size.omissions.sample?.[0]?.entry_type||'')+' · '+esc(size.omissions.sample?.[0]?.path||'')+'</small>':'')+'</span></label>'+
      (!reason&&kind!=='database'?'<button type="button" data-size="'+i+'" title="Ước tính dung lượng chưa nén">'+(size?(size.partial?'≥ ':'')+freeSpace(size.bytes):'Đo dung lượng')+'</button>':'')+
      (item.root&&!reason?'<button type="button" data-open="'+i+'" aria-label="Mở '+esc(name)+'">Mở '+icon('chevron')+'</button>':'')+'</div>'
    }).join('')||'<p class="pick-empty">'+(q?'Không tìm thấy nguồn phù hợp.':empty[group])+'</p>'
@@ -185,13 +196,16 @@ function sourceEditor(job,inventory){
      const item=rows[a.size]
      b.disabled=true
      b.textContent='Đang đo…'
-     const result=await api('paths/size',{kind:item.kind,ref:item.ref})
+     const filesystem=filesystemValues(Object.fromEntries(new FormData(form)))
+     const result=await api('paths/size',{kind:item.kind,ref:item.ref,filesystem})
+     if(JSON.stringify(filesystem)!==JSON.stringify(filesystemValues(Object.fromEntries(new FormData(form)))))return
      sizes.set(key(item),result)
      if(b.isConnected)render()
      if(result.partial)note('Chỉ đo được một phần vì có lỗi truy cập hoặc đã đạt giới hạn quét.')
     }
    }catch(err){note(err.message);if(a.size!==undefined)render()}
   }
+  for(const name of ['fs_socket','fs_fifo','fs_symlink','fs_exclude'])form.elements[name]?.addEventListener('input',()=>{sizes.clear();render()})
   stop.onchange=()=>{for(const s of selected.values())if(s.kind==='container')s.consistency=stop.checked?'stop':'live'}
   show(group)
   summary()
